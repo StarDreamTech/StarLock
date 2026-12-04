@@ -255,3 +255,5 @@
   outline: 3px solid #bd92d7;
   outline-offset: 2px;
 }
+
+.sl-gif-replay{display:block;min-height:32px;margin:0 0 6px;padding:0 10px;border:1px solid #ded0e6;border-radius:8px;background:#f4edf6;color:#623d7c;font:inherit;font-size:12px;cursor:pointer}.sl-gif-replay:focus-visible{outline:3px solid #c297e2;outline-offset:2px}.sl-gif-replay:disabled{opacity:.5;cursor:default}

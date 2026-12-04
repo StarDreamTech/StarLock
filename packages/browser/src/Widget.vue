@@ -8,8 +8,8 @@ import SemanticGrid from './SemanticGrid.vue'
 import logoSvg from '../../../assets/brand/starlock.svg?raw'
 const logo = `data:image/svg+xml,${encodeURIComponent(logoSvg)}`
 
-const props = defineProps<{ siteKey: string; sessionTicket: string; apiBase?: string; transport?: typeof fetch }>()
-const emit = defineEmits<{ success: [result: VerificationResult]; expire: []; error: [code: string] }>()
+const props = defineProps<{ siteKey: string; sessionTicket?: string; apiBase?: string; transport?: typeof fetch; deferStart?: boolean }>()
+const emit = defineEmits<{ success: [result: VerificationResult]; challenge: []; expire: []; error: [code: string] }>()
 const state = ref<State>({ status: 'idle', message: '' })
 const answer = ref('')
 const clickPoints = ref<Point[]>([])
@@ -28,10 +28,22 @@ const textChallenge = computed(() => {
   const challenge = state.value.challenge
   return challenge && !isSlider(challenge) && !isTextClick(challenge) && !isGrid(challenge) ? challenge : undefined
 })
+const gifChallenge = computed(() => textChallenge.value?.challenge_type === 'gif_letters' ? textChallenge.value : undefined)
+const gifSource = ref('')
+let replay = 0
+watch(gifChallenge, challenge => {
+  gifSource.value = challenge && !globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? challenge.payload.image : ''
+})
+function replayGif() {
+  // A distinct data URL restarts playback without a request or a new challenge.
+  gifSource.value = gifChallenge.value?.payload.image.replace('data:image/gif;', `data:image/gif;replay=${++replay};`) ?? ''
+}
 const canSubmit = computed(() => state.value.status === 'ready' && (clickChallenge.value
   ? clickPoints.value.length === clickChallenge.value.payload.required_clicks
-  : gridChallenge.value ? selectedTiles.value.length > 0 : !!answer.value.trim()))
+  : gridChallenge.value ? selectedTiles.value.length > 0
+    : gifChallenge.value ? /^[A-Za-z]{4}$/.test(answer.value) : !!answer.value.trim()))
 function submit() {
+  if (!canSubmit.value) return
   void client?.verify(clickChallenge.value ? { points: clickPoints.value }
     : gridChallenge.value ? { tile_ids: selectedTiles.value } : answer.value)
 }
@@ -43,17 +55,24 @@ watch(() => [props.siteKey, props.sessionTicket, props.apiBase], () => {
   client = new StarLockClient({ siteKey: props.siteKey, sessionTicket: props.sessionTicket, apiBase: props.apiBase,
     onSuccess: result => emit('success', result), onExpire: () => emit('expire') }, props.transport)
   unsubscribe = client.subscribe(next => {
-    if (next.challenge?.challenge_id !== state.value.challenge?.challenge_id) { clickPoints.value = []; selectedTiles.value = [] }
+    const newChallenge = next.challenge?.challenge_id !== state.value.challenge?.challenge_id
+    if (newChallenge) { clickPoints.value = []; selectedTiles.value = [] }
     state.value = next
+    if (newChallenge && next.status === 'ready') emit('challenge')
     if (next.status === 'error' && next.errorCode) emit('error', next.errorCode)
   })
-  void client.initialize()
+  if (!props.deferStart) void client.initialize()
 }, { immediate: true })
 
+function start() {
+  if (client?.state.status === 'idle') void client.initialize()
+  else if (client?.state.status === 'ready') emit('challenge')
+  else if (client?.state.status === 'error' || client?.state.status === 'expired') void refresh()
+}
 async function refresh() { answer.value = ''; await client?.refresh(); input.value?.focus() }
-async function reset(ticket?: string) { answer.value = ''; await client?.reset(ticket) }
+async function reset(ticket?: string, defer = false) { answer.value = ''; await client?.reset(ticket, { defer }) }
 onBeforeUnmount(() => { unsubscribe?.(); client?.destroy() })
-defineExpose({ refresh, reset })
+defineExpose({ start, refresh, reset })
 </script>
 
 <template>
@@ -74,13 +93,18 @@ defineExpose({ refresh, reset })
       <PuzzleSlider v-else-if="slider" :key="slider.challenge_id" :challenge="slider" :disabled="state.status !== 'ready'"
         @verify="client?.verify($event)" @error="emit('error', $event)" />
       <div v-else class="sl-image-frame">
-        <img v-if="textChallenge" :src="textChallenge.payload.image" alt="需要识别的验证码图片" width="280" height="88" />
+        <template v-if="gifChallenge">
+          <img v-if="gifSource" :key="gifSource" :src="gifSource" alt="四个固定位置轮流缺一个字母的验证码动画" width="280" height="88" />
+          <span v-else class="sl-loading">点击播放查看字母</span>
+        </template>
+        <img v-else-if="textChallenge" :src="textChallenge.payload.image" alt="需要识别的验证码图片" width="280" height="88" />
         <span v-else class="sl-loading">{{ state.status === 'error' ? '暂时无法加载题目' : '正在连接验证服务' }}</span>
         <div v-if="state.status === 'loading' && state.challenge" class="sl-overlay">正在换一题…</div>
       </div>
+      <button v-if="gifChallenge" class="sl-gif-replay" type="button" :disabled="busy" @click="replayGif">{{ gifSource ? '重播动画' : '播放动画' }}</button>
       <label v-if="!slider && !selection" class="sl-label" :for="inputId">验证答案</label>
       <div v-if="!slider && !selection" class="sl-input-row"><input :id="inputId" ref="input" v-model="answer" :inputmode="textChallenge?.payload.input_mode || 'text'"
-        maxlength="32" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="输入图片答案"
+        :maxlength="gifChallenge ? 4 : 32" autocomplete="off" autocapitalize="characters" spellcheck="false" :placeholder="gifChallenge ? '输入 4 个字母' : '输入图片答案'"
         :disabled="state.status !== 'ready'" :aria-invalid="state.errorCode === 'ANSWER_INVALID'" :aria-describedby="statusId" />
         <button type="button" class="sl-refresh" :disabled="busy" aria-label="换一张验证码" @click="refresh">↻</button></div>
       <div v-if="slider || selection" class="sl-toolbar">

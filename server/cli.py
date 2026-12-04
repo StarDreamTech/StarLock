@@ -22,6 +22,12 @@ def main():
     create.add_argument("--origin", action="append", required=True)
     create.add_argument("--action", action="append", required=True)
     create.add_argument("--challenge-type", action="append", choices=TYPES)
+    create.add_argument("--hosted-challenge", choices=TYPES, help="Allow site-key-only browser initialization")
+    hosted = commands.add_parser("set-site-hosted", help="Configure or disable hosted mode for one site")
+    hosted.add_argument("site_key")
+    policy = hosted.add_mutually_exclusive_group(required=True)
+    policy.add_argument("--challenge-type", choices=TYPES)
+    policy.add_argument("--disable", action="store_true")
     types = commands.add_parser("set-site-types", help="Explicitly replace one site's allowed challenge types")
     types.add_argument("site_key")
     types.add_argument("--challenge-type", action="append", required=True, choices=TYPES)
@@ -40,8 +46,18 @@ def main():
         store.save(site)
         print(f"Disabled {site.key}")
         return
+    if options.command == "set-site-hosted":
+        site = store.get_active(options.site_key)
+        if options.challenge_type and options.challenge_type not in site.challenge_types:
+            parser.error("Hosted challenge type must be allowed for the site")
+        site.hosted_challenge_type = options.challenge_type
+        store.save(site)
+        print(f"Hosted mode for {site.key}: {site.hosted_challenge_type or 'disabled'}")
+        return
     if options.command == "set-site-types":
         site = store.get_active(options.site_key)
+        if site.hosted_challenge_type and site.hosted_challenge_type not in options.challenge_type:
+            parser.error("Disable or change the hosted challenge type before removing it")
         site.challenge_types = list(dict.fromkeys(options.challenge_type))
         store.save(site)
         print(f"Updated challenge types for {site.key}: {', '.join(site.challenge_types)}")
@@ -54,6 +70,9 @@ def main():
     site = Site(name=options.name, origins=origins, actions=options.action)
     if options.challenge_type:
         site.challenge_types = list(dict.fromkeys(options.challenge_type))
+    if options.hosted_challenge and options.hosted_challenge not in site.challenge_types:
+        parser.error("Hosted challenge type must be allowed for the site")
+    site.hosted_challenge_type = options.hosted_challenge
     secret = "ss_" + secrets.token_urlsafe(32)
     site.set_secret(secret)
     directory = Path.home() / ".local/share/starlock/credentials"

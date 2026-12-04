@@ -22,15 +22,17 @@ export function createRuntime(sdkUrl: string, nonce = '', transport?: typeof fet
       const container = typeof target === 'string' ? document.querySelector(target) : target
       if (!(container instanceof HTMLElement)) throw new Error('找不到星锁挂载容器')
       if (widgets.has(container)) throw new Error('该容器已挂载星锁，请先销毁原组件')
-      if (!options.siteKey || !options.sessionTicket) throw new Error('需要站点标识与会话票据')
+      if (!options.siteKey || (options.sessionTicket !== undefined && !options.sessionTicket)) throw new Error('站点标识或会话票据无效')
       const popup = options.displayMode !== 'inline'
+      const invisible = options.displayMode === 'invisible'
       const host = document.createElement('div')
       const shadow = host.attachShadow({ mode: 'open' })
       const sheet = () => { const style = document.createElement('style'); if (nonce) style.nonce = nonce; style.textContent = styles; return style }
       shadow.append(sheet())
       const response = document.createElement('input')
       response.type = 'hidden'; response.name = 'starlock-response'
-      container.append(host, response)
+      if (!invisible) container.append(host)
+      container.append(response)
       const mount = document.createElement('div')
       let portal: HTMLDivElement | undefined, dialog: HTMLDialogElement | undefined, trigger: HTMLButtonElement | undefined
       let returnFocus: HTMLElement | null = null, destroyed = false
@@ -47,7 +49,7 @@ export function createRuntime(sdkUrl: string, nonce = '', transport?: typeof fet
         else trigger?.focus({ preventScroll: true })
         if (notify) options.onClose?.()
       }
-      if (popup) {
+      if (popup && !invisible) {
         trigger = document.createElement('button'); trigger.type = 'button'; trigger.className = 'sl-trigger'
         trigger.setAttribute('aria-haspopup', 'dialog'); trigger.setAttribute('aria-expanded', 'false')
         const mark = document.createElement('img'); mark.src = logo; mark.alt = ''; mark.width = mark.height = 34
@@ -56,6 +58,8 @@ export function createRuntime(sdkUrl: string, nonce = '', transport?: typeof fet
         const sub = document.createElement('small'); sub.textContent = 'STARLOCK / HUMAN VERIFICATION'
         const arrow = document.createElement('span'); arrow.className = 'sl-trigger-arrow'; arrow.textContent = '↗'; arrow.setAttribute('aria-hidden', 'true')
         copy.append(label, sub); trigger.append(mark, copy, arrow); shadow.append(trigger)
+      }
+      if (popup) {
         portal = document.createElement('div'); portal.dataset.starlockPortal = ''
         const root = portal.attachShadow({ mode: 'open' }); root.append(sheet())
         dialog = document.createElement('dialog'); dialog.className = 'sl-dialog'; dialog.setAttribute('aria-label', '星锁人机验证'); dialog.tabIndex = -1
@@ -73,23 +77,37 @@ export function createRuntime(sdkUrl: string, nonce = '', transport?: typeof fet
         }, { passive: false })
         dialog.addEventListener('touchmove', event => { if (event.target === dialog) event.preventDefault() }, { passive: false })
       } else shadow.append(mount)
+      function showDialog() {
+        if (!dialog || dialog.open) return
+        if (typeof dialog.showModal !== 'function') throw new Error('当前浏览器不支持验证弹窗')
+        dialog.showModal(); trigger?.setAttribute('aria-expanded', 'true')
+      }
       const app = createApp(Widget, {
         siteKey: options.siteKey, sessionTicket: options.sessionTicket, apiBase: options.apiBase ?? defaultBase, transport,
+        deferStart: invisible || (popup && options.sessionTicket === undefined),
+        onChallenge: invisible ? () => {
+          if (!returnFocus?.isConnected) returnFocus = activeElement()
+          showDialog()
+        } : undefined,
         onSuccess: (result: VerificationResult) => { response.value = result.token; status('验证通过', true); close(); options.onSuccess?.(result) },
         onExpire: () => { response.value = ''; status('验证已过期'); close(); options.onExpire?.() },
         onError: (code: string) => { response.value = ''; options.onError?.(code) },
       })
-      let instance: { refresh(): Promise<void>; reset(ticket?: string): Promise<void> }
+      let instance: { start(): void; refresh(): Promise<void>; reset(ticket?: string, defer?: boolean): Promise<void> }
       try { instance = app.mount(mount) as unknown as typeof instance }
       catch (error) { portal?.remove(); host.remove(); response.remove(); throw error }
       const handle: WidgetHandle = {
         getResponse() { return response.value },
         open() {
+          handle.execute()
+        },
+        execute() {
           if (destroyed) throw new Error('组件已销毁')
           if (!dialog || dialog.open) return
           if (typeof dialog.showModal !== 'function') throw new Error('当前浏览器不支持验证弹窗')
           returnFocus = activeElement()
-          dialog.showModal(); trigger?.setAttribute('aria-expanded', 'true')
+          if (!invisible) showDialog()
+          instance.start()
         },
         close() { close(true) },
         async refresh() {
@@ -100,7 +118,8 @@ export function createRuntime(sdkUrl: string, nonce = '', transport?: typeof fet
         async reset(ticket) {
           if (destroyed) throw new Error('组件已销毁')
           response.value = ''; status('点击完成验证')
-          await instance.reset(ticket)
+          if (invisible) close()
+          await instance.reset(ticket, invisible)
         },
         destroy() {
           if (destroyed) return

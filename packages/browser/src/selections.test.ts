@@ -106,3 +106,50 @@ describe('choice challenge interactions', () => {
     expect(handle.getResponse()).toBe('token.choice')
   })
 })
+
+describe('GIF letter challenge', () => {
+  const image = 'data:image/gif;base64,R0lGODlh'
+  const challenge = { ...base, challenge_type: 'gif_letters', payload: {
+    instruction: '从左到右输入 4 个字母', image, image_width: 280, image_height: 88, input_mode: 'text',
+  } }
+
+  it('replays locally and only submits four letters', async () => {
+    const { shadow, fetcher } = await mount(challenge)
+    const replay = shadow.querySelector<HTMLButtonElement>('.sl-gif-replay')!
+    const input = shadow.querySelector('input')!
+    const submit = shadow.querySelector<HTMLButtonElement>('[type=submit]')!
+    const enter = async (value: string) => { input.value = value; input.dispatchEvent(new Event('input')); await nextTick() }
+    expect(shadow.querySelector('.sl-image-frame img')?.getAttribute('src')).toBe(image)
+    expect(input.maxLength).toBe(4)
+    await enter('qa')
+    expect(submit.disabled).toBe(true)
+    await enter('qa7m')
+    expect(submit.disabled).toBe(true)
+    await enter('qafm')
+    replay.click(); await nextTick()
+    const source = shadow.querySelector('.sl-image-frame img')!.getAttribute('src')!
+    expect(source).not.toBe(image)
+    expect(atob(source.split(',')[1])).toBe('GIF89a')
+    expect(input.value).toBe('qafm')
+    expect(fetcher).toHaveBeenCalledTimes(1)
+    expect(submit.disabled).toBe(false)
+    submit.click(); await settle()
+    expect(JSON.parse(fetcher.mock.calls[1][1].body).answer).toBe('qafm')
+    fetcher.mockReset().mockResolvedValue(response({ ...challenge, challenge_id: 'ch_new' }))
+    shadow.querySelector<HTMLButtonElement>('[aria-label="换一张验证码"]')!.click(); await settle()
+    expect(JSON.parse(fetcher.mock.calls[0][1].body).replace_challenge_id).toBe(base.challenge_id)
+    expect(input.value).toBe('')
+    expect(submit.disabled).toBe(true)
+    expect(shadow.querySelector('.sl-image-frame img')?.getAttribute('src')).toBe(image)
+  })
+
+  it('waits for explicit play when reduced motion is enabled', async () => {
+    vi.stubGlobal('matchMedia', () => ({ matches: true }))
+    const { shadow } = await mount(challenge)
+    expect(shadow.querySelector('.sl-image-frame img')).toBeNull()
+    const replay = shadow.querySelector<HTMLButtonElement>('.sl-gif-replay')!
+    expect(replay.textContent).toBe('播放动画')
+    replay.click(); await nextTick()
+    expect(shadow.querySelector('.sl-image-frame img')).not.toBeNull()
+  })
+})

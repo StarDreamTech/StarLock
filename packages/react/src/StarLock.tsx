@@ -12,7 +12,7 @@ export interface StarLockProps extends RenderOptions {
   style?: CSSProperties
 }
 
-export type StarLockHandle = Pick<WidgetHandle, 'open' | 'close' | 'refresh'>
+export type StarLockHandle = Pick<WidgetHandle, 'open' | 'close' | 'refresh' | 'reset' | 'execute'>
 
 export const StarLock = forwardRef<StarLockHandle, StarLockProps>(function StarLock({
   siteKey, sessionTicket, apiBase, sdkUrl, nonce, displayMode, autoOpen,
@@ -32,8 +32,10 @@ export const StarLock = forwardRef<StarLockHandle, StarLockProps>(function StarL
 
   useImperativeHandle(ref, () => ({
     open: () => widget.current?.open(),
+    execute: () => widget.current?.execute(),
     close: () => widget.current?.close(),
     refresh: async () => { await widget.current?.refresh() },
+    reset: async ticket => { await widget.current?.reset(ticket) },
   }), [])
 
   useEffect(() => {

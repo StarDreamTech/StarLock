@@ -72,6 +72,7 @@ function Demo() {
           <button className="primary-link" disabled={busy} onClick={() => void prepare('rotate', 'procedural')}>随机几何 · 圆环旋转</button>
           <button className="primary-link" disabled={busy} onClick={() => void prepare('text_click')}>文字顺序点选</button>
           <button className="primary-link" disabled={busy} onClick={() => void prepare('semantic_grid')}>语义九宫格</button>
+          <button className="primary-link" disabled={busy} onClick={() => void prepare('gif_letters')}>GIF 字母</button>
           <button className="primary-link" disabled={busy} onClick={() => void prepare('digits')}>数字验证</button>
         </div>
         {session && <StarLock

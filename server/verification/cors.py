@@ -1,4 +1,4 @@
-"""Only browser challenge routes opt into credential-free cross-origin access."""
+"""Only browser verification routes opt into credential-free cross-origin access."""
 import re
 import sqlite3
 import secrets
@@ -14,7 +14,7 @@ class ChallengeCors:
 
     async def __call__(self, scope, receive, send):
         if scope["type"] != "http" or not re.fullmatch(
-                r"/v1/challenges(?:/[^/]+/verify)?", scope["path"]):
+                r"/v1/(?:hosted/sessions|challenges(?:/[^/]+/verify)?)", scope["path"]):
             return await self.app(scope, receive, send)
         origin = dict(scope["headers"]).get(b"origin", b"").decode("latin-1")
         if not origin:

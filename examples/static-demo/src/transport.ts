@@ -21,7 +21,9 @@ export interface DemoSample {
 
 function matches(sample: DemoSample, answer: Answer): boolean {
   const { challenge, solution } = sample
-  if (!solution) return typeof answer === 'string' && answer.trim().toUpperCase() === sample.answer
+  if (!solution) return typeof answer === 'string'
+    && (challenge.challenge_type !== 'gif_letters' || /^[A-Za-z]{4}$/.test(answer.trim()))
+    && answer.trim().toUpperCase() === sample.answer
   if (!answer || typeof answer !== 'object') return false
   if (challenge.challenge_type === 'text_click' && 'targets' in solution && 'points' in answer) {
     return Array.isArray(answer.points) && answer.points.length === solution.targets.length && answer.points.every((point, index) => {

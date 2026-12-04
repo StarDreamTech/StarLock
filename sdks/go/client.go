@@ -27,6 +27,7 @@ const (
 	Rotate       ChallengeType = "rotate"
 	TextClick    ChallengeType = "text_click"
 	SemanticGrid ChallengeType = "semantic_grid"
+	GIFLetters   ChallengeType = "gif_letters"
 )
 
 type Config struct {
@@ -73,6 +74,7 @@ type SessionRequest struct {
 	ChallengeType  ChallengeType `json:"challenge_type"`
 	RotationSource string        `json:"rotation_source,omitempty"`
 	ImageSetID     string        `json:"image_set_id,omitempty"`
+	RiskMode       string        `json:"risk_mode,omitempty"`
 }
 
 type Session struct {
@@ -82,16 +84,26 @@ type Session struct {
 }
 
 type VerifyRequest struct {
-	Token     string `json:"token"`
-	Action    string `json:"action"`
-	ContextID string `json:"context_id"`
+	Token         string `json:"token"`
+	Action        string `json:"action"`
+	ContextID     string `json:"context_id"`
+	AllowAdaptive bool   `json:"allow_adaptive,omitempty"`
 }
 
 type VerificationResult struct {
+	Success            bool          `json:"success"`
+	SiteKey            string        `json:"site_key"`
+	Action             string        `json:"action"`
+	ContextID          string        `json:"context_id"`
+	Hostname           string        `json:"hostname"`
+	ChallengeType      ChallengeType `json:"challenge_type"`
+	VerifiedAt         string        `json:"verified_at"`
+	VerificationMethod string        `json:"verification_method"`
+}
+
+type HostedVerificationResult struct {
 	Success       bool          `json:"success"`
 	SiteKey       string        `json:"site_key"`
-	Action        string        `json:"action"`
-	ContextID     string        `json:"context_id"`
 	Hostname      string        `json:"hostname"`
 	ChallengeType ChallengeType `json:"challenge_type"`
 	VerifiedAt    string        `json:"verified_at"`
@@ -193,8 +205,26 @@ func (c *Client) SiteVerify(ctx context.Context, request VerifyRequest) (*Verifi
 		return nil, err
 	}
 	if !result.Success || result.SiteKey != c.siteKey || result.Action != request.Action || result.ContextID != request.ContextID ||
-		result.Hostname == "" || result.ChallengeType == "" || result.VerifiedAt == "" {
+		result.Hostname == "" || result.ChallengeType == "" || result.VerifiedAt == "" ||
+		(result.VerificationMethod != "" && result.VerificationMethod != "challenge" &&
+			(result.VerificationMethod != "adaptive" || !request.AllowAdaptive)) {
 		return nil, &Error{Code: "PROTOCOL_ERROR", Message: "StarLock returned an invalid verification result"}
+	}
+	return &result, nil
+}
+
+// VerifyHosted consumes a token issued by a public site-key-only session.
+func (c *Client) VerifyHosted(ctx context.Context, token string) (*HostedVerificationResult, error) {
+	payload := struct {
+		SiteKey string `json:"site_key"`
+		Token   string `json:"token"`
+	}{c.siteKey, token}
+	var result HostedVerificationResult
+	if err := c.post(ctx, "/v1/hosted/siteverify", payload, &result); err != nil {
+		return nil, err
+	}
+	if !result.Success || result.SiteKey != c.siteKey || result.Hostname == "" || result.ChallengeType == "" || result.VerifiedAt == "" {
+		return nil, &Error{Code: "PROTOCOL_ERROR", Message: "StarLock returned an invalid hosted verification result"}
 	}
 	return &result, nil
 }

@@ -2,6 +2,7 @@ import hashlib
 import hmac
 import json
 import math
+import re
 import secrets
 import time
 from datetime import datetime, timezone
@@ -17,6 +18,8 @@ from .sliders import SLIDER_TYPES, matches_slider
 from .rotations import matches_rotation
 from .image_sets import ImageSetStore
 from .selections import matches_text_click, matches_semantic_grid
+
+RECENT_VERIFICATION_TTL = 120
 
 
 @lru_cache(maxsize=4)
@@ -74,10 +77,17 @@ class VerificationService:
         if count > limit:
             raise VerificationError("RATE_LIMITED", "操作太频繁，请稍后重试", 429, retry_after=seconds)
 
-    def create_session(self, site, action, context_id, origin, kind, rotation_source=None, image_set_id=None):
+    def create_hosted_session(self, site, origin):
+        require(site.hosted_challenge_type is not None, "HOSTED_DISABLED", "站点未启用托管模式", 403)
+        return self._new_session(site, None, None, origin, site.hosted_challenge_type)
+
+    def create_session(self, site, action, context_id, origin, kind, rotation_source=None, image_set_id=None, *, adaptive=False):
+        require(action is not None and action in site.actions, "ACTION_DENIED", "业务动作未获得站点授权", 403)
+        return self._new_session(site, action, context_id, origin, kind, rotation_source, image_set_id, adaptive=adaptive)
+
+    def _new_session(self, site, action, context_id, origin, kind, rotation_source=None, image_set_id=None, *, adaptive=False):
         origin = normalize_origin(origin)
         require(origin in site.origins, "ORIGIN_DENIED", "来源未获得站点授权", 403)
-        require(action in site.actions, "ACTION_DENIED", "业务动作未获得站点授权", 403)
         require(kind in TYPES and kind in site.challenge_types, "TYPE_DENIED", "题型未获得站点授权", 403)
         require(rotation_source is None or (kind == "rotate" and rotation_source in ("preset", "procedural")),
                 "INVALID_REQUEST", "旋转图片来源仅适用于圆环旋转题")
@@ -96,9 +106,20 @@ class VerificationService:
             state["rotation_source"] = rotation_source or "preset"
         if selected_set:
             state["image_set_id"] = selected_set
+        if adaptive:
+            state["adaptive"] = True
+            # Reserving the credit here lets only one new session use it, even across workers.
+            recent = self.redis.getdel(self._recent_key(state))
+            if recent is not None:
+                state["recent_until"] = float(recent)
         require(self.redis.set(self.key(sid), json.dumps(state), ex=self.settings.session_ttl, nx=True),
                 "BUSY", "请重试创建验证会话", 409)
         return {"site_key": site.key, "session_ticket": ticket, "expires_in": self.settings.session_ttl}
+
+    def _recent_key(self, state):
+        scope = [state.get(key) for key in ("site_key", "action", "context_id", "origin", "kind",
+                                           "rotation_source", "image_set_id")]
+        return self.prefix + "recent-verification:" + digest(json.dumps(scope, separators=(",", ":")))
 
     def _sid(self, value):
         parts = value.split(".")
@@ -114,7 +135,9 @@ class VerificationService:
         self._check_ticket(state, ticket, site_key, origin)
         site = self.sites.get_active(site_key)
         require(origin in site.origins, "ORIGIN_DENIED", "来源未获得站点授权", 403)
-        require(state["action"] in site.actions and state["kind"] in site.challenge_types,
+        allowed = (state["kind"] == site.hosted_challenge_type if state["action"] is None
+                   else state["action"] in site.actions)
+        require(allowed and state["kind"] in site.challenge_types,
                 "POLICY_CHANGED", "站点策略已变更，请重新验证", 403)
         return sid, state
 
@@ -124,7 +147,7 @@ class VerificationService:
                 state["site_key"] == site_key, "SESSION_INVALID", "验证会话无效", 403)
         require(origin == state["origin"], "ORIGIN_DENIED", "来源与验证会话不匹配", 403)
 
-    def _change(self, sid, change):
+    def _change(self, sid, change, *, remember_interactive=False):
         key = self.key(sid)
         for _ in range(12):
             with self.redis.pipeline() as pipe:
@@ -137,6 +160,9 @@ class VerificationService:
                     result = change(state)
                     pipe.multi()
                     pipe.set(key, json.dumps(state), keepttl=True)
+                    if remember_interactive and state.get("adaptive") and state.get("verification_method") == "challenge":
+                        pipe.set(self._recent_key(state), time.time() + RECENT_VERIFICATION_TTL,
+                                 ex=RECENT_VERIFICATION_TTL, nx=True)
                     pipe.execute()
                     if isinstance(result, VerificationError):
                         raise result
@@ -152,6 +178,9 @@ class VerificationService:
         def change(state):
             self._check_ticket(state, ticket, site_key, origin)
             require(state["status"] in ("created", "active"), "SESSION_CLOSED", "请创建新的验证会话", 409)
+            if (state["status"] == "created" and state.get("recent_until", 0) > time.time()
+                    and state["expires_at"] - time.time() >= 1 and replace is None):
+                return {"decision": "pass", **self._issue_token(sid, state, "adaptive")}
             old = state["challenge"]
             if old and replace is None and old["expires_at"] > time.time() and not old["closed"]:
                 return self._public_challenge(old, state["kind"])
@@ -201,6 +230,8 @@ class VerificationService:
                 valid = matches_semantic_grid(challenge["payload"], challenge["solution"], answer)
             elif state["kind"] in SLIDER_TYPES:
                 valid = matches_slider(challenge["payload"], challenge["solution"], answer)
+            elif state["kind"] == "gif_letters" and (not isinstance(answer, str) or not re.fullmatch(r"[A-Za-z]{4}", answer.strip())):
+                valid = False
             else:
                 valid = isinstance(answer, str) and hmac.compare_digest(
                     challenge["answer_hash"], answer_digest(challenge_id, answer, self.settings.secret_key))
@@ -211,17 +242,28 @@ class VerificationService:
                 return VerificationError("ATTEMPTS_EXCEEDED" if remaining <= 0 else "ANSWER_INVALID",
                                          "本题尝试次数已用完，请刷新" if remaining <= 0 else "答案不正确，请再试一次",
                                          429 if remaining <= 0 else 400, attempts_remaining=max(0, remaining))
-            token = sid + "." + secrets.token_urlsafe(32)
-            now = time.time()
-            state["token_hash"] = digest(token)
-            state["token_expires_at"] = min(now + self.settings.token_ttl, state["expires_at"])
-            state["verified_at"] = datetime.now(timezone.utc).isoformat()
-            state["status"] = "passed"
-            state["challenge"] = None  # Drop answer material and image after success.
-            return {"verification_token": token, "expires_in": max(0, math.floor(state["token_expires_at"] - now))}
+            return self._issue_token(sid, state, "challenge")
         return self._change(sid, change)
 
-    def consume(self, site, token, action, context_id):
+    def _issue_token(self, sid, state, method):
+        token = sid + "." + secrets.token_urlsafe(32)
+        now = time.time()
+        state["token_hash"] = digest(token)
+        state["token_expires_at"] = min(now + self.settings.token_ttl, state["expires_at"])
+        state["verified_at"] = datetime.now(timezone.utc).isoformat()
+        state["verification_method"] = method
+        state["status"] = "passed"
+        state["challenge"] = None  # Drop answer material and image after success.
+        return {"verification_token": token, "expires_in": max(0, math.floor(state["token_expires_at"] - now))}
+
+    def consume_hosted(self, site, token):
+        return self._consume(site, token, None, None)
+
+    def consume(self, site, token, action, context_id, *, allow_adaptive=False):
+        require(action is not None and context_id is not None, "CONTEXT_MISMATCH", "凭证与当前业务不匹配", 403)
+        return self._consume(site, token, action, context_id, allow_adaptive=allow_adaptive)
+
+    def _consume(self, site, token, action, context_id, *, allow_adaptive=False):
         sid = self._sid(token)
 
         def change(state):
@@ -229,11 +271,23 @@ class VerificationService:
                     "TOKEN_INVALID", "验证凭证无效", 403)
             require(state["action"] == action and state["context_id"] == context_id,
                     "CONTEXT_MISMATCH", "凭证与当前业务不匹配", 403)
+            require(allow_adaptive or state.get("verification_method") != "adaptive",
+                    "CHALLENGE_REQUIRED", "当前操作需要交互验证", 403)
+            if state.get("verification_method") == "adaptive":
+                require(action in site.actions and state["origin"] in site.origins and state["kind"] in site.challenge_types,
+                        "POLICY_CHANGED", "站点策略已变更，请重新验证", 403)
+            if action is None:
+                require(state["origin"] in site.origins and state["kind"] == site.hosted_challenge_type
+                        and state["kind"] in site.challenge_types,
+                        "POLICY_CHANGED", "站点策略已变更，请重新验证", 403)
             require(state["status"] != "consumed", "TOKEN_USED", "验证凭证已使用", 409)
             require(state["status"] == "passed" and state["token_expires_at"] > time.time(),
                     "TOKEN_EXPIRED", "验证凭证已过期", 410)
             state["status"] = "consumed"
-            return {"success": True, "site_key": site.key, "action": action, "context_id": context_id,
-                    "hostname": urlsplit(state["origin"]).hostname, "challenge_type": state["kind"],
-                    "verified_at": state["verified_at"]}
-        return self._change(sid, change)
+            result = {"success": True, "site_key": site.key, "hostname": urlsplit(state["origin"]).hostname,
+                      "challenge_type": state["kind"], "verified_at": state["verified_at"]}
+            if action is not None:
+                result.update(action=action, context_id=context_id,
+                              verification_method=state.get("verification_method", "challenge"))
+            return result
+        return self._change(sid, change, remember_interactive=action is not None)

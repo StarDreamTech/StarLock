@@ -1,11 +1,14 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { readFileSync } from 'node:fs'
+import { readdirSync, readFileSync } from 'node:fs'
 import { easedProgress, motionState, StarLockClient } from '@starlock/core'
 import type { Answer } from '@starlock/core'
 import { createDemoTransport } from './transport'
 import type { DemoSample } from './transport'
 
-const samples = JSON.parse(readFileSync(new URL('../public/challenges.json', import.meta.url), 'utf8')) as DemoSample[]
+const bankDirectory = new URL('../public/challenges/', import.meta.url)
+const samples = readdirSync(bankDirectory).flatMap(kind =>
+  Array.from({ length: 4 }, (_, index) =>
+    JSON.parse(readFileSync(new URL(`${kind}/${index}.json`, bankDirectory), 'utf8')) as DemoSample))
 const clients: StarLockClient[] = []
 function solve(sample: DemoSample): Answer {
   if (!sample.solution) return sample.answer
@@ -57,8 +60,8 @@ describe('public static playground', () => {
   it('completes every exported sample through the shared client without a network request', async () => {
     const network = vi.fn(() => { throw new Error('Unexpected live API request') })
     vi.stubGlobal('fetch', network)
-    expect(samples).toHaveLength(32)
-    expect(new Set(samples.map(sample => sample.challenge.challenge_type)).size).toBe(8)
+    expect(samples).toHaveLength(36)
+    expect(new Set(samples.map(sample => sample.challenge.challenge_type)).size).toBe(9)
     for (const sample of samples) {
       const { client } = create([sample])
       await client.initialize()

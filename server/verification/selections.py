@@ -35,9 +35,13 @@ def generate_text_click():
     targets = rng.sample(range(6), CLICK_COUNT)
     image = Image.new('RGB', (CLICK_WIDTH, CLICK_HEIGHT), '#f5f1fa')
     pen = ImageDraw.Draw(image)
-    for _ in range(6):
-        pen.line([(rng.randrange(CLICK_WIDTH), rng.randrange(CLICK_HEIGHT)) for _ in range(3)],
-                 fill=rng.choice(('#e4d9ee', '#d9e3ed', '#e4dce6')), width=1)
+    for _ in range(7):
+        pen.line([(rng.randrange(CLICK_WIDTH), rng.randrange(CLICK_HEIGHT)) for _ in range(2)],
+                 fill=rng.choice(('#cbb9de', '#b7c8dc', '#d7c2cf', '#c3b6d8')), width=rng.choice((1, 2)))
+    for _ in range(4):
+        x, y = rng.randrange(CLICK_WIDTH - 40), rng.randrange(CLICK_HEIGHT - 24)
+        pen.arc((x, y, x + rng.randint(50, 120), y + rng.randint(24, 50)),
+                rng.randrange(280), rng.randrange(280), fill=rng.choice(('#c3b4dc', '#b9cbe0')), width=1)
     centers = [(x + rng.randint(-9, 9), y + rng.randint(-6, 6)) for y in (44, 132) for x in (50, 150, 250)]
     rng.shuffle(centers)
     for character, (x, y) in zip(characters, centers):

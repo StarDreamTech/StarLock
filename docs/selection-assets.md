@@ -14,9 +14,9 @@
 
 ## 中文字体
 
-文字点选使用 Google Fonts 发布的 Noto Sans SC 可变字体，服务端渲染后返回 PNG，字体文件不进入前端下载。
+文字点选、字符题、算术题和 GIF 字母使用 Google Fonts 发布的 Noto Sans SC 可变字体。服务端渲染后返回图片，字体文件不进入前端下载。
 
-- 字体路径为 `server/assets/fonts/NotoSansSC.ttf`，使用字重 600。
+- 字体路径为 `server/assets/fonts/NotoSansSC.ttf`。文字点选使用字重 600；字符题、算术题和 GIF 字母在 520–840 之间换字重，并逐字旋转。
 - 来源为 [Google Fonts Noto Sans SC](https://github.com/google/fonts/tree/main/ofl/notosanssc)。
 - 授权为 SIL Open Font License 1.1，完整许可随文件保存为 `server/assets/fonts/OFL.txt`。
 

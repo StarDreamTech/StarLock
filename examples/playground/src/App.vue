@@ -26,6 +26,7 @@ const kinds: { type: ChallengeType; name: string; description: string; hint: str
   { type: 'digits', name: '数字验证', description: '熟悉的数字，也是一种轻巧的选择。', hint: '输入图片中的数字，确认即可完成。', icon: '' },
   { type: 'text', name: '字符验证', description: '从字符里，找回清晰的答案。', hint: '输入图片中的字符，字母不区分大小写。', icon: '' },
   { type: 'arithmetic', name: '算术验证', description: '用一道小算式，开启一次交互。', hint: '算出图片中的结果，输入后确认。', icon: '' },
+  { type: 'gif_letters', name: 'GIF 字母', description: '四个位置，每帧少一个字母。', hint: '可重播动画，按从左到右的顺序输入四个字母。', icon: 'M3 5h18v14H3zM10 9l5 3-5 3z' },
 ]
 const selected = ref<ChallengeType>('rotate')
 const rotationSource = ref<'preset' | 'procedural'>('preset')
@@ -137,7 +138,7 @@ onBeforeUnmount(() => { disposed = true; operation++; controller.abort() })
           <h1 id="hero-title">让信任，<br /><em>自然发生。</em></h1>
           <p class="hero-description">辨认真正的交互，留住流畅的体验。<br />星锁，让每一次验证都有温度。</p>
           <div class="hero-actions"><a class="primary-link" href="#experience" @click.prevent="choose('rotate')">即刻体验 <span>↗</span></a><a class="secondary-link" href="#integration">开发者接入 <span>→</span></a></div>
-          <div class="hero-meta"><span>八种验证交互</span><span class="meta-line"></span><span>一个托管 SDK</span></div>
+          <div class="hero-meta"><span>{{ kinds.length }} 种验证交互</span><span class="meta-line"></span><span>一个托管 SDK</span></div>
         </div>
         <div class="hero-bottom"><a href="#experience" class="scroll-link">探索真实的交互 <span>↓</span></a><span class="hero-signature">TRUST, IN MOTION.</span><button class="hero-preview" type="button" @click="choose('rotate')"><img src="/rotation/starlock-aurora.webp" width="48" height="48" alt="" /><span><small>TAKE A MOMENT / 01</small><strong>转动之间，找回完整。</strong></span><i aria-hidden="true">↗</i></button></div>
       </section>

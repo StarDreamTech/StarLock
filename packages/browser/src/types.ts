@@ -1,13 +1,14 @@
 import type { ClientOptions } from '@starlock/core'
 
 export interface RenderOptions extends ClientOptions {
-  displayMode?: 'popup' | 'inline'
+  displayMode?: 'popup' | 'inline' | 'invisible'
   autoOpen?: boolean
   onClose?: () => void
   onError?: (code: string) => void
 }
 export interface WidgetHandle {
   open(): void
+  execute(): void
   close(): void
   getResponse(): string
   refresh(): Promise<void>

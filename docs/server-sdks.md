@@ -11,6 +11,10 @@
 
 Python 与 Go SDK 使用各自标准库。当前验证服务使用 FastAPI、Redis 与 SQLite，接入方的业务后端可以独立选择语言和框架。
 
+站点启用[两把 Key 托管模式](integration.md#两把-key-快速接入)时，前端自动创建会话，后端用已配置 `api_base`、`site_key`、`site_secret` 的客户端复核：Python `client.verify_hosted(token=token)`，Go `client.VerifyHosted(ctx, token)`。两者都消费一次性凭证，不接受需要业务上下文的 token，也不返回 `action` 或 `context_id`。超时后消费结果可能未知，不自动重试。
+
+业务绑定模式启用[规则分流](integration.md#提交时触发与免弹题)时，Python 创建参数为 `risk_mode="adaptive"`、复核参数为 `allow_adaptive=True`；Go 对应 `SessionRequest.RiskMode` 和 `VerifyRequest.AllowAdaptive`。只由业务后端针对合适的动作启用，SDK 默认拒绝免弹题结果。
+
 ## 安装与示例
 
 Python 在仓库根目录安装。
@@ -64,6 +68,7 @@ SDK 构造函数接收验证服务的 API 地址、公开站点标识和后端�
 | `rotate` | `starlock.Rotate` | 圆环旋转 |
 | `text_click` | `starlock.TextClick` | 文字顺序点选 |
 | `semantic_grid` | `starlock.SemanticGrid` | 语义九宫格 |
+| `gif_letters` | `starlock.GIFLetters` | 动画中按位置辨认四个字母（站点需显式启用） |
 
 会话可指定 `rotation_source` / `RotationSource` 和 `image_set_id` / `ImageSetID`。来源仅用于旋转题，图片集适用于预设旋转与滑块。使用规则见 [图片集指南](image-sets.md)。已有站点授权保持原范围，需要通过 CLI 显式开启新增题型。
 
@@ -89,7 +94,7 @@ go test -race -count=1 -timeout=30s ./...
 go vet ./...
 ```
 
-仓库后端测试会启动临时 HTTP 服务、站点数据库和独立 Redis 命名空间，分别用两个 SDK 创建八种题型会话，再完成实际挑战、错误上下文拒绝、正确复核及重复消费拒绝。运行 Go 跨语言测试需要本机装有 Go。
+仓库后端测试会启动临时 HTTP 服务、站点数据库和独立 Redis 命名空间，分别用两个 SDK 创建九种题型会话，再完成实际挑战、错误上下文拒绝、正确复核及重复消费拒绝。运行 Go 跨语言测试需要本机装有 Go。
 
 ```bash
 PYTHONPATH=server python -m unittest discover -s server/verification/tests -p test_server_sdks.py -v

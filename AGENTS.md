@@ -13,3 +13,5 @@
 ## 服务端 SDK
 
 - 覆盖 Python、Go 等主流业务后端语言，使用同一验证协议，并提供接入示例与协议一致性验证。
+- **Agent 留痕标记**：在知识库或进度记录中新增/修订已核实结论时，于条目末尾附来源标记 `[YYYY-MM-DD | <Agent/宿主> | <模型> | <可选短会话ID>]`（例：`[2026-11-26 | T3 Code / Antigravity | Gemini 4 Neon | 4ccf7163]`），便于跨工具快速回溯责任对话；绝不写入密钥或隐私信息。
+- **浏览器操作约定**：需要浏览器访问、截图或页面交互时，统一使用本机 **EgoLite**（`/Users/cpython666/.local/bin/ego-browser`，先读 `~/.codex/skills/ego-browser/SKILL.md` 并运行 `ego-browser skill` 按当场指南操作），**不要使用各 Agent 工具自带的内置浏览器**；user space 0 不得 `finish`，不干扰其他机器人 space。

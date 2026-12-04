@@ -1,4 +1,4 @@
-export type TextChallengeType = 'text' | 'digits' | 'arithmetic'
+export type TextChallengeType = 'text' | 'digits' | 'arithmetic' | 'gif_letters'
 export type SliderChallengeType = 'slider' | 'bezier_slider'
 export type ChallengeType = TextChallengeType | SliderChallengeType | 'rotate' | 'text_click' | 'semantic_grid'
 export interface Point { x: number; y: number }
@@ -103,7 +103,10 @@ function validChallenge(data: Challenge): boolean {
       new Set(tiles.map(tile => tile.id)).size === 9
   }
   const payload = data.payload
-  if (!png(payload.image) || !dimension(payload.image_width) || !dimension(payload.image_height)) return false
+  if (!dimension(payload.image_width) || !dimension(payload.image_height)) return false
+  if (data.challenge_type === 'gif_letters') return data.payload.input_mode === 'text' &&
+    typeof payload.image === 'string' && payload.image.startsWith('data:image/gif;base64,')
+  if (!png(payload.image)) return false
   if (isTextClick(data)) return Number.isInteger(data.payload.required_clicks) && data.payload.required_clicks >= 1 && data.payload.required_clicks <= 6
   if (data.challenge_type === 'rotate') return png(data.payload.piece_image) && !!data.payload.motion && validMotion(data.payload.motion) &&
     payload.image_width === payload.image_height && data.payload.piece_width === payload.image_width && data.payload.piece_height === payload.image_height &&
@@ -129,7 +132,7 @@ export interface State {
 export interface VerificationResult { token: string; expiresIn: number }
 export interface ClientOptions {
   siteKey: string
-  sessionTicket: string
+  sessionTicket?: string
   apiBase?: string
   onSuccess?: (result: VerificationResult) => void
   onExpire?: () => void
@@ -145,6 +148,7 @@ export class StarLockClient {
   private timer?: ReturnType<typeof setTimeout>
   private generation = 0
   private expiresAt = 0
+  private hostedTicket?: string
   constructor(private options: ClientOptions, private transport?: typeof fetch) {}
 
   subscribe(listener: (state: State) => void) {
@@ -173,7 +177,7 @@ export class StarLockClient {
       response = await (this.transport ?? fetch)((this.options.apiBase || '') + path, {
         method: 'POST', headers: { 'Content-Type': 'application/json' }, signal,
         credentials: 'omit', body: JSON.stringify({
-          site_key: this.options.siteKey, session_ticket: this.options.sessionTicket, ...body,
+          site_key: this.options.siteKey, session_ticket: this.options.sessionTicket ?? this.hostedTicket, ...body,
         }),
       })
     } catch (error) {
@@ -205,9 +209,19 @@ export class StarLockClient {
     const operation = this.begin('loading')
     clearTimeout(this.timer)
     try {
+      if (this.options.sessionTicket === undefined && !this.hostedTicket) {
+        const session = await this.request('/v1/hosted/sessions', {}, operation.signal)
+        if (!this.current(operation.generation)) return
+        if (session.site_key !== this.options.siteKey || typeof session.session_ticket !== 'string' ||
+            !session.session_ticket || session.session_ticket.length > 200) {
+          throw new StarLockError('PROTOCOL_ERROR', '验证会话响应异常，请重试')
+        }
+        this.hostedTicket = session.session_ticket
+      }
       const data = await this.request('/v1/challenges', {}, operation.signal)
       if (!this.current(operation.generation)) return
-      this.acceptChallenge(data)
+      if (data.decision === 'pass') this.acceptToken(data)
+      else this.acceptChallenge(data)
     } catch (error) { if (this.current(operation.generation)) this.fail(error) }
   }
   private acceptChallenge(data: Challenge) {
@@ -219,14 +233,24 @@ export class StarLockClient {
   }
   async refresh() {
     if (this.state.status === 'success') throw new StarLockError('NEW_SESSION_REQUIRED', '请创建新的验证会话')
+    if (this.options.sessionTicket === undefined && !this.hostedTicket) return this.initialize()
     const previous = this.state.challenge?.challenge_id
     const operation = this.begin('loading')
     clearTimeout(this.timer)
     try {
       const data = await this.request('/v1/challenges', previous ? { replace_challenge_id: previous } : {}, operation.signal)
       if (!this.current(operation.generation)) return
-      this.acceptChallenge(data)
-    } catch (error) { if (this.current(operation.generation)) this.fail(error) }
+      if (!previous && data.decision === 'pass') this.acceptToken(data)
+      else this.acceptChallenge(data)
+    } catch (error) {
+      if (!this.current(operation.generation)) return
+      if (this.options.sessionTicket === undefined && error instanceof StarLockError &&
+          ['SESSION_EXPIRED', 'SESSION_CLOSED', 'POLICY_CHANGED'].includes(error.code)) {
+        await this.reset()
+        return
+      }
+      this.fail(error)
+    }
   }
   async verify(answer: Answer) {
     if (this.state.status !== 'ready' || !this.state.challenge) return
@@ -255,20 +279,30 @@ export class StarLockClient {
     try {
       const data = await this.request(`/v1/challenges/${encodeURIComponent(challengeId)}/verify`, { answer }, operation.signal)
       if (!this.current(operation.generation)) return
-      if (typeof data.verification_token !== 'string' || !data.verification_token || !Number.isFinite(data.expires_in) ||
-          data.expires_in <= 0 || data.expires_in > 300) throw new StarLockError('PROTOCOL_ERROR', '验证结果响应异常')
-      this.publish({ status: 'success', message: '验证通过' })
-      this.armExpiry(data.expires_in)
-      this.options.onSuccess?.({ token: data.verification_token, expiresIn: data.expires_in })
+      this.acceptToken(data)
     } catch (error) { if (this.current(operation.generation)) this.fail(error) }
   }
-  async reset(sessionTicket?: string) {
-    if (sessionTicket) {
-      this.options = { ...this.options, sessionTicket }
-      this.publish({ status: 'idle', message: '' })
-      return this.initialize()
+  private acceptToken(data: { verification_token: string; expires_in: number }) {
+    if (typeof data.verification_token !== 'string' || !data.verification_token || data.verification_token.length > 200 ||
+        !Number.isFinite(data.expires_in) || data.expires_in <= 0 || data.expires_in > 300) {
+      throw new StarLockError('PROTOCOL_ERROR', '验证结果响应异常')
     }
-    return this.refresh()
+    this.publish({ status: 'success', message: '验证通过' })
+    this.armExpiry(data.expires_in)
+    this.options.onSuccess?.({ token: data.verification_token, expiresIn: data.expires_in })
+  }
+  async reset(sessionTicket?: string, { defer = false } = {}) {
+    if (!sessionTicket && this.options.sessionTicket !== undefined) {
+      if (defer) throw new StarLockError('NEW_SESSION_REQUIRED', '请创建新的验证会话')
+      return this.refresh()
+    }
+    this.generation++
+    this.controller?.abort()
+    clearTimeout(this.timer)
+    if (sessionTicket) this.options = { ...this.options, sessionTicket }
+    this.hostedTicket = undefined
+    this.publish({ status: 'idle', message: '' })
+    if (!defer) return this.initialize()
   }
   destroy() {
     if (this.state.status === 'destroyed') return

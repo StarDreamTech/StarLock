@@ -1,6 +1,6 @@
 # Pages 交互 demo
 
-访问 https://stardreamtech.github.io/projects/starlock/demo/ 即可试玩八种验证码。默认打开圆环旋转题，点击题型卡直接切换，支持输入、拖动、换题和键盘操作。
+公开试玩入口为 https://stardreamtech.github.io/projects/starlock/demo/ 。本地源码包含九种题型，新加入的 GIF 字母题随下一次 Pages 发布同步。默认打开圆环旋转题，点击题型卡直接切换，支持输入、拖动、换题和键盘操作。
 
 页面复用 `packages/browser` 的弹窗、题面和生命周期。`transport.ts` 在本页内判定公开样题，模拟答错、次数耗尽、换题和过期。样题包含公开答案，演示凭证使用 `demo_only` 前缀。业务接入继续使用正式服务端创建会话、验证和一次性凭证复核。
 
@@ -31,7 +31,7 @@ node scripts/check-search.mjs
 node scripts/check-analytics.mjs
 ```
 
-将组织 Pages 仓库提交并推送后等待 GitHub Pages 构建。源项目提供 `transport.test.ts`，检查 32 道样题均通过同一客户端完成、失败次数、换题替换与过期恢复。
+将组织 Pages 仓库提交并推送后等待 GitHub Pages 构建。源项目提供 `transport.test.ts`，检查 36 道样题均通过同一客户端完成、失败次数、换题替换与过期恢复。
 
 ## 更新样题
 
@@ -42,4 +42,4 @@ node scripts/check-analytics.mjs
 npm run build:demo
 ```
 
-输出包含 `public/challenges/<题型>/<0–3>.json` 单题文件，每种题型四道。聚合文件 `public/challenges.json` 保留给此前缓存的 demo 与测试使用，新入口按单题加载。更新后按上面的导出步骤同步 Pages。
+输出包含 `public/challenges/<题型>/<0–3>.json` 单题文件，每种题型四道。聚合文件 `public/challenges.json` 保留给此前缓存的 demo，新入口和测试按单题加载。只更新 GIF 字母样题可加 `--kind gif_letters`，不会重写其他题型或旧聚合文件。更新后按上面的导出步骤同步 Pages。

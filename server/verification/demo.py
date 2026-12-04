@@ -40,6 +40,10 @@ def demo_session(data: DemoSessionInput, request: Request, service: Service):
     site = service.sites.get_or_create(Site(key=demo_site_key(origin), name="Local demonstration only",
                                            origins=list(settings.demo_origins), actions=["demo_submit"]))
     require(site.active, "SITE_INVALID", "演示站点已关闭", 403)
+    if data.challenge_type == "gif_letters" and "gif_letters" not in site.challenge_types:
+        # The challenge path rechecks the persisted policy of these local demo sites.
+        site.challenge_types.append("gif_letters")
+        service.sites.save(site)
     context_id, browser_reference = secrets.token_urlsafe(24), secrets.token_urlsafe(32)
     result = service.create_session(site, "demo_submit", context_id, origin, data.challenge_type,
                                     data.rotation_source, data.image_set_id)

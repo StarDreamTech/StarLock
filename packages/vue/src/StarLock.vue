@@ -4,7 +4,7 @@ import { loadStarLock } from '@starlock/browser'
 import type { WidgetHandle } from '@starlock/browser'
 import type { VerificationResult } from '@starlock/core'
 
-const props = defineProps<{ siteKey: string; sessionTicket: string; apiBase?: string; sdkUrl?: string; nonce?: string; displayMode?: 'popup' | 'inline'; autoOpen?: boolean }>()
+const props = defineProps<{ siteKey: string; sessionTicket?: string; apiBase?: string; sdkUrl?: string; nonce?: string; displayMode?: 'popup' | 'inline' | 'invisible'; autoOpen?: boolean }>()
 const emit = defineEmits<{ success: [result: VerificationResult]; expire: []; error: [code: string]; close: [] }>()
 const container = ref<HTMLDivElement>()
 const loading = ref(true)
@@ -39,7 +39,8 @@ onMounted(mount)
 watch(() => [props.siteKey, props.sessionTicket, props.apiBase, props.sdkUrl, props.nonce, props.displayMode], mount, { flush: 'post' })
 watch(() => props.autoOpen, open => { if (open) widget?.open() })
 onBeforeUnmount(() => { generation++; widget?.destroy() })
-defineExpose({ refresh, open: () => widget?.open(), close: () => widget?.close() })
+defineExpose({ refresh, reset: (ticket?: string) => widget?.reset(ticket), execute: () => widget?.execute(),
+  open: () => widget?.open(), close: () => widget?.close() })
 </script>
 
 <template>

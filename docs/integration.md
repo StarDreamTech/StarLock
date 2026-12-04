@@ -1,8 +1,87 @@
 # 托管 SDK 与网站接入指南
 
+## 两把 Key 快速接入
+
+**托管模式**由网页 SDK 自动建会话，业务后端只负责复核；**业务绑定模式**由业务后端先建会话，并把凭证绑定到当前操作和上下文。两种模式的 token 不能互用。
+
+### 1. 开通站点（星锁服务运营者）
+
+在已部署的星锁服务上运行，替换示例域名。建议按环境和流程分别发钥，例如注册与登录使用不同的站点 Key。
+
+```bash
+python server/cli.py create-site --name '注册页' --origin https://app.example.com \
+  --action register --hosted-challenge rotate
+# 已有站点可以开启，不需要重发密钥：
+python server/cli.py set-site-hosted SITE_KEY --challenge-type rotate
+```
+
+将公开的 `site_key` 配到前端，将 `site_secret` 通过私密渠道交给接入方后端。CLI 将新密钥写入权限为 `0600` 的文件，不打印密钥。精确登记网页来源（协议、域名、端口）；托管题型由站点策略决定，不能由浏览器指定。
+
+### 2. 网页只配置公开 Key
+
+```html
+<form action="/register" method="post">
+  <!-- 保留业务表单字段和原有 CSRF 防护。 -->
+  <div id="captcha"></div>
+  <button type="submit">提交注册</button>
+</form>
+<script src="https://verify.example.com/sdk/v1/api.js"></script>
+<script>
+  window.StarLock.render('#captcha', { siteKey: 'YOUR_PUBLIC_SITE_KEY' })
+</script>
+```
+
+Vue 和 React 同样可以省略 `sessionTicket`，把实际托管脚本地址传给 `sdk-url` / `sdkUrl`。默认弹窗首次打开时自动拿票据再出题。通过后 `starlock-response` 隐藏字段随表单提交，或由 `onSuccess` 取 token。`reset()` 可为下一次操作重新获取票据。
+
+### 3. 后端用私密 Key 复核
+
+后端从表单收到 `starlock-response` 后，调用 Python 的 `client.verify_hosted(token=token)`、Go 的 `client.VerifyHosted(ctx, token)`，或者直接使用同一 HTTP 接口：
+
+```http
+POST /v1/hosted/siteverify
+Content-Type: application/json
+Authorization: Bearer <SITE_SECRET>
+
+{"site_key":"<SERVER_CONFIGURED_SITE_KEY>","token":"<STARLOCK_RESPONSE>"}
+```
+
+仅在 HTTPS 请求成功且返回 `success: true`、`site_key` 匹配服务端配置时继续业务；失败、超时或凭证已消费时不放行。密钥只放在后端环境变量或密钥管理器，后端使用自己配置的站点 Key。保持已有的身份校验、跨站请求防护与幂等处理，不记录完整 token 或密钥。
+
+托管 token 绑定站点并只能消费一次，但不绑定用户会话或具体业务请求。Origin 白名单限制正常浏览器接入，并不认证非浏览器请求；`hostname` 不是身份凭证。敏感操作或需要防止凭证跨业务上下文使用时，选用下文 `/v1/sessions` 和 `/v1/siteverify` 的业务绑定模式。
+
+这是星锁自己的协议，不是 hCaptcha 的兼容替换。第三方若只支持 hCaptcha，必须新增 StarLock 服务商选项；不能把星锁密钥填到仍请求 hCaptcha 的表单里。需要部署真实的星锁 API 和 `api.js`，Pages 静态试玩不提供该服务。
+
+## 原有业务绑定接入
+
 0.8.0 以托管脚本为主要入口，Vue 与 React 组件提供加载封装。普通网页、Vue 和 React 页面共用同一份挑战界面；后端继续负责出题、校验、票据及服务端复核。此架构借鉴主流验证服务的接入形式，不表示安全能力与它们等同。
 
 官网默认选中圆环旋转；选择题型即创建会话并在弹窗打开，完成挑战后自动复核演示请求。首页主视觉不自动遮挡，直接进入 `#experience` 时打开默认题。这个自动复核只属于官网演示，外部接入的 SDK 仍返回 token，由自己的业务后端复核。
+
+## 提交时触发与免弹题
+
+参考 [hCaptcha 对 Invisible 和 Passive 的区分](https://docs.hcaptcha.com/invisible/)：隐藏验证按钮是一种界面形态，不等于服务器会免题。星锁有两层，可分别使用：
+
+1. **提交时触发**：设置 `displayMode: 'invisible'`，业务按钮点击时调用 `widget.execute()`。挂载时不出题、不显示验证按钮；收到题目才打开弹窗。两把 Key 模式也可用这种界面，但仍出题。Vue 的 `display-mode="invisible"` 和 React 的 `displayMode="invisible"` 都可通过组件 ref 调用 `execute()`。
+2. **规则分流**：仅业务绑定模式可用。业务后端在 `POST /v1/sessions` 选择 `risk_mode: "adaptive"`。同一站点、动作、后端业务会话、来源和题型策略，在近期完成并由业务后端复核交互题后，下一次请求可免弹题一次，额度 120 秒失效，免题不续期。没有额度就照常出题。业务复核仍须请求 `POST /v1/siteverify`，明确给出 `allow_adaptive: true`；默认拒绝免弹题凭证。返回 `verification_method` 区分 `challenge` / `adaptive`。
+
+```javascript
+// session 由自己的业务后端为当前操作创建。
+const widget = window.StarLock.render('#captcha', {
+  siteKey: session.site_key,
+  sessionTicket: session.session_ticket,
+  displayMode: 'invisible',
+  onSuccess: ({ token }) => submitToBusinessBackend(token),
+  onClose: () => unlockSubmitButton(),
+  onError: () => showRetryNotice(),
+  onExpire: () => showRetryNotice(),
+})
+// 阻止原表单直接提交；用业务按钮发起，每次操作使用新的验证会话。
+submitButton.addEventListener('click', () => widget.execute())
+```
+
+无感模式重置后不会自动发请求。托管模式调用 `reset()`；业务绑定模式调用 `reset(newSessionTicket)`。随后由下一次业务提交调用 `execute()`。首次网络失败可再次触发；绑定会话已失效时需由业务后端重新签发票据。
+
+业务后端自行生成并保存不可预测、按用户会话隔离的 `context_id`，在登录状态变更时更新；不要接受浏览器提供的上下文或 `allow_adaptive` 决策。把它与每次请求的幂等键分开。注册、找回密码和其他高风险动作建议保持强制出题；不要把公开站点 Key、来源、浏览器指纹或鼠标轨迹当作可信凭证。当前规则不采集设备指纹，不推断 hCaptcha 的私有评分，也未验证生产防护效果。
 
 ## 项目网站
 
@@ -21,7 +100,7 @@
 
 ## Python / Go 业务后端
 
-仓库已提供两个服务端 SDK，封装创建会话与一次性凭证复核，支持当前八种题型。Python 同步客户端使用 `Client.create_session` / `siteverify`，Go 使用 `Client.CreateSession` / `SiteVerify`，可与普通网页、Vue、React 组件组合接入。[安装、示例与错误处理](server-sdks.md)
+仓库已提供两个服务端 SDK。业务绑定模式：Python 使用 `create_session` / `siteverify`，Go 使用 `CreateSession` / `SiteVerify`。两把 Key 托管模式：分别使用 `verify_hosted` 和 `VerifyHosted`。[安装、示例与错误处理](server-sdks.md)
 
 ## 本地启动
 
@@ -71,7 +150,13 @@ npm run dev:hosted
 
 升级至本版时同步部署后端与 `0.8.0` SDK，并刷新脚本缓存；旧 `0.4` SDK 不支持变速与旋转，`0.5` SDK 不支持圆环题。新 SDK 仍可处理没有 `motion` 的旧挑战。详见 [坐标与安全布局约束](../README.md#7-直线与贝塞尔滑块已实现)。
 
-新站点默认支持八种题型；旧站点保留原权限，使用 `cli.py set-site-types` 明确授权后才能使用新增题型，命令见 [README](../README.md#7-直线与贝塞尔滑块已实现)。刷新 SDK 时注意五分钟公共缓存；本地重建后重新加载浏览器。
+新站点仍默认允许原有八种题型；旧站点保留原权限，新增题型需要显式授权，命令见 [README](../README.md#7-直线与贝塞尔滑块已实现)。刷新 SDK 时注意五分钟公共缓存；本地重建后重新加载浏览器。
+
+### GIF 字母题
+
+业务绑定模式在创建会话时传 `challenge_type: "gif_letters"`。先将该题型加入站点允许列表；`set-site-types` 会替换整个列表，请保留还要使用的题型。两把 Key 的托管模式再以 `set-site-hosted <site_key> --challenge-type gif_letters` 指定托管题型。
+
+普通网页、Vue、React 组件使用相同的题面，无需新增前端参数。用户观察每帧的三个字母，按四个固定位置从左到右输入完整答案。重播不换题，也不消耗尝试次数；换题使用已有接口。正式通过凭证仍需业务后端复核。
 
 ## 交付边界
 

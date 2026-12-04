@@ -13,7 +13,7 @@ vi.mock('@starlock/browser', () => ({ loadStarLock: vi.fn() }))
 
 let root: Root
 const handle = () => ({
-  open: vi.fn(), close: vi.fn(), refresh: vi.fn().mockResolvedValue(undefined),
+  open: vi.fn(), execute: vi.fn(), close: vi.fn(), refresh: vi.fn().mockResolvedValue(undefined),
   reset: vi.fn().mockResolvedValue(undefined), getResponse: vi.fn(() => ''), destroy: vi.fn(),
 })
 const sdk = (render: StarLockApi['render']): StarLockApi => ({

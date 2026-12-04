@@ -34,7 +34,8 @@ class ServerSDKFlows(TestCase):
                                 database_path=Path(cls.directory.name) / 'sites.sqlite3')
         store = SiteStore(cls.settings.database_path)
         store.initialize()
-        cls.site = Site(key='site_sdk_test', name='SDK integration', actions=['login'], origins=['https://app.example.com'])
+        cls.site = Site(key='site_sdk_test', name='SDK integration', actions=['login'], origins=['https://app.example.com'],
+                        challenge_types=list(TYPES))
         cls.secret = 'ss_' + secrets.token_urlsafe(32)
         cls.site.set_secret(cls.secret)
         store.save(cls.site)

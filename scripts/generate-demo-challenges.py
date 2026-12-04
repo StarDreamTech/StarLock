@@ -1,4 +1,5 @@
 """Generate public, answer-bearing samples exclusively for the static playground."""
+import argparse
 import json
 import sys
 from pathlib import Path
@@ -15,9 +16,13 @@ from verification.rotations import matches_rotation
 from verification.sliders import matches_slider, motion_state, eased_progress
 
 rng = SystemRandom()
+parser = argparse.ArgumentParser(description=__doc__)
+parser.add_argument('--kind', choices=TYPES, help='Refresh only this kind’s individual samples')
+selected = parser.parse_args().kind
+kinds = (selected,) if selected else TYPES
 images = list(system_catalog().values())
 samples = []
-for kind in TYPES:
+for kind in kinds:
     for index in range(4):
         source = None
         if kind == 'rotate' or (kind in ('slider', 'bezier_slider') and index < 2):
@@ -46,12 +51,13 @@ for kind in TYPES:
         samples.append(dict(challenge=challenge, answer=generated.answer, solution=generated.solution))
 
 output = ROOT / 'examples/static-demo/public/challenges.json'
-output.parent.mkdir(parents=True, exist_ok=True)
-output.write_text(json.dumps(samples, ensure_ascii=False, separators=(',', ':')) + '\n')
-assert len(samples) == len(TYPES) * 4
-for kind in TYPES:
+if not selected:
+    output.parent.mkdir(parents=True, exist_ok=True)
+    output.write_text(json.dumps(samples, ensure_ascii=False, separators=(',', ':')) + '\n')
+assert len(samples) == len(kinds) * 4
+for kind in kinds:
     directory = output.parent / 'challenges' / kind
     directory.mkdir(parents=True, exist_ok=True)
     for index, item in enumerate(item for item in samples if item['challenge']['challenge_type'] == kind):
         (directory / f'{index}.json').write_text(json.dumps(item, ensure_ascii=False, separators=(',', ':')) + '\n')
-print(f'Generated {len(samples)} public demo samples, {output.stat().st_size:,} bytes. Answers are public and evaluated in the browser.')
+print(f'Generated {len(samples)} public demo samples. Answers are public and evaluated in the browser.')

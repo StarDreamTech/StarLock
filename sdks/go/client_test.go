@@ -92,6 +92,73 @@ func TestProtocolAndBinding(t *testing.T) {
 	}
 }
 
+func TestVerifyHosted(t *testing.T) {
+	fixture := loadFixtures(t)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var body map[string]string
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+			t.Error(err)
+		}
+		if r.Method != http.MethodPost || r.URL.Path != "/starlock/v1/hosted/siteverify" ||
+			r.Header.Get("Authorization") != "Bearer "+testSecret || len(body) != 2 || body["site_key"] != fixture.SiteKey {
+			t.Error("incorrect hosted verification request")
+		}
+		key := fixture.SiteKey
+		if body["token"] != "token.example" {
+			key = "other-site"
+		}
+		result := fixture.Verification
+		json.NewEncoder(w).Encode(HostedVerificationResult{true, key, result.Hostname, result.ChallengeType, result.VerifiedAt})
+	}))
+	defer server.Close()
+	client := clientFor(t, server.URL+"/starlock/")
+	if result, err := client.VerifyHosted(context.Background(), "token.example"); err != nil || !result.Success {
+		t.Fatalf("hosted verification failed: %v", err)
+	}
+	var apiError *Error
+	if _, err := client.VerifyHosted(context.Background(), "bad.token"); !errors.As(err, &apiError) || apiError.Code != "PROTOCOL_ERROR" {
+		t.Fatalf("expected wrong site to be rejected, got %v", err)
+	}
+}
+
+func TestAdaptiveOptIn(t *testing.T) {
+	fixture := loadFixtures(t)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var body map[string]any
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+			t.Error(err)
+		}
+		if r.URL.Path == "/v1/sessions" {
+			if body["risk_mode"] != "adaptive" {
+				t.Error("missing adaptive session policy")
+			}
+			json.NewEncoder(w).Encode(fixture.Session)
+			return
+		}
+		result := fixture.Verification
+		result.VerificationMethod = "adaptive"
+		if body["token"] == "opted.in" && body["allow_adaptive"] != true {
+			t.Error("missing adaptive verification opt-in")
+		}
+		json.NewEncoder(w).Encode(result)
+	}))
+	defer server.Close()
+	client := clientFor(t, server.URL)
+	ctx := context.Background()
+	if _, err := client.CreateSession(ctx, SessionRequest{RiskMode: "adaptive"}); err != nil {
+		t.Fatal(err)
+	}
+	request := VerifyRequest{Token: "token.example", Action: fixture.Verification.Action, ContextID: fixture.Verification.ContextID}
+	var apiError *Error
+	if _, err := client.SiteVerify(ctx, request); !errors.As(err, &apiError) || apiError.Code != "PROTOCOL_ERROR" {
+		t.Fatalf("adaptive token must not be accepted without opt-in: %v", err)
+	}
+	request.Token, request.AllowAdaptive = "opted.in", true
+	if result, err := client.SiteVerify(ctx, request); err != nil || result.VerificationMethod != "adaptive" {
+		t.Fatalf("adaptive verification failed: %v", err)
+	}
+}
+
 func TestDefaultAndConcurrentUse(t *testing.T) {
 	data := loadFixtures(t)
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

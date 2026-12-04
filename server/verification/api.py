@@ -94,22 +94,25 @@ class Input(BaseModel):
     model_config = ConfigDict(str_strip_whitespace=True, strict=True, extra="forbid")
 
 
-ChallengeKind = Literal["text", "digits", "arithmetic", "slider", "bezier_slider", "rotate", "text_click", "semantic_grid"]
+ChallengeKind = Literal["text", "digits", "arithmetic", "slider", "bezier_slider", "rotate", "text_click", "semantic_grid", "gif_letters"]
 ImageSetId = Annotated[str, Field(pattern=r"^[a-zA-Z0-9_-]{1,80}$")]
 
 
-class SessionInput(Input):
+class SiteInput(Input):
     site_key: str = Field(min_length=1, max_length=80)
+
+
+class SessionInput(SiteInput):
     action: str = Field(pattern=r"^[a-zA-Z0-9_-]{1,64}$")
     context_id: str = Field(min_length=12, max_length=128)
     origin: str = Field(min_length=1, max_length=250)
     challenge_type: ChallengeKind = "text"
     rotation_source: RotationSource | None = None
     image_set_id: ImageSetId | None = None
+    risk_mode: Literal["challenge", "adaptive"] = "challenge"
 
 
-class BrowserInput(Input):
-    site_key: str = Field(min_length=1, max_length=80)
+class BrowserInput(SiteInput):
     session_ticket: str = Field(min_length=1, max_length=200)
     replace_challenge_id: str | None = Field(default=None, min_length=1, max_length=80)
 
@@ -135,11 +138,14 @@ class AnswerInput(BrowserInput):
     answer: Annotated[str, Field(min_length=1, max_length=32)] | SliderAnswer | ClickAnswer | GridAnswer
 
 
-class ConsumeInput(Input):
-    site_key: str = Field(min_length=1, max_length=80)
+class HostedConsumeInput(SiteInput):
     token: str = Field(min_length=1, max_length=200)
+
+
+class ConsumeInput(HostedConsumeInput):
     action: str = Field(min_length=1, max_length=64)
     context_id: str = Field(min_length=1, max_length=128)
+    allow_adaptive: bool = False
 
 
 def service_for(request: Request):
@@ -171,7 +177,17 @@ def create_session(data: SessionInput, request: Request, service: Service):
     site = authenticate_site(request, service, data.site_key)
     service.rate_limit("session_site", site.key, 120)
     return service.create_session(site, data.action, data.context_id, data.origin, data.challenge_type,
-                                  data.rotation_source, data.image_set_id)
+                                  data.rotation_source, data.image_set_id, adaptive=data.risk_mode == "adaptive")
+
+
+@router.post("/v1/hosted/sessions", status_code=201)
+def create_hosted_session(data: SiteInput, request: Request, service: Service):
+    service.rate_limit("hosted_ip", remote_address(request), 60)
+    site = service.sites.get_active(data.site_key)
+    origin = request.headers.get("Origin", "")
+    require(origin in site.origins, "ORIGIN_DENIED", "来源未获得站点授权", 403)
+    service.rate_limit("hosted_site", site.key, 120)
+    return service.create_hosted_session(site, origin)
 
 
 @router.post("/v1/challenges")
@@ -191,7 +207,14 @@ def verify_challenge(data: AnswerInput, challenge_id: str, request: Request, ser
 def siteverify(data: ConsumeInput, request: Request, service: Service):
     site = authenticate_site(request, service, data.site_key)
     service.rate_limit("consume_site", site.key, 240)
-    return service.consume(site, data.token, data.action, data.context_id)
+    return service.consume(site, data.token, data.action, data.context_id, allow_adaptive=data.allow_adaptive)
+
+
+@router.post("/v1/hosted/siteverify")
+def hosted_siteverify(data: HostedConsumeInput, request: Request, service: Service):
+    site = authenticate_site(request, service, data.site_key)
+    service.rate_limit("consume_site", site.key, 240)
+    return service.consume_hosted(site, data.token)
 
 
 @router.get("/healthz")

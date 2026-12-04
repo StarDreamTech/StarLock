@@ -21,7 +21,7 @@ func TestLiveAPI(t *testing.T) {
 		t.Fatal(err)
 	}
 	ctx := context.Background()
-	for _, kind := range []ChallengeType{Text, Digits, Arithmetic, Slider, BezierSlider, Rotate, TextClick, SemanticGrid} {
+	for _, kind := range []ChallengeType{Text, Digits, Arithmetic, Slider, BezierSlider, Rotate, TextClick, SemanticGrid, GIFLetters} {
 		if _, err := client.CreateSession(ctx, SessionRequest{Action: "login", ContextID: "context_go_types_123", Origin: "https://app.example.com", ChallengeType: kind}); err != nil {
 			t.Fatalf("%s session failed: %v", kind, err)
 		}

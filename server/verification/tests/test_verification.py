@@ -1,3 +1,4 @@
+import base64
 import json
 import secrets
 import time
@@ -25,7 +26,6 @@ ORIGIN = "http://127.0.0.1:5178"
 
 class GeneratorTests(TestCase):
     def test_images_and_answers(self):
-        import base64
         for kind in ("text", "digits", "arithmetic"):
             for _ in range(10):
                 generated = generate(kind)
@@ -39,6 +39,35 @@ class GeneratorTests(TestCase):
                     self.assertTrue(0 <= int(generated.answer) <= 18)
                 else:
                     self.assertEqual(len(generated.answer), 5)
+
+    def test_gif_shows_three_letters_per_frame_at_fixed_positions(self):
+        generated = generate("gif_letters")
+        self.assertRegex(generated.answer, r"^[A-Z]{4}$")
+        header, encoded = generated.payload["image"].split(",", 1)
+        self.assertEqual(header, "data:image/gif;base64")
+        self.assertEqual(set(generated.payload), {"image", "instruction", "image_width", "image_height", "input_mode"})
+        with Image.open(BytesIO(base64.b64decode(encoded))) as image:
+            self.assertEqual((image.format, image.size, image.n_frames, image.info["loop"]), ("GIF", (280, 88), 4, 1))
+            hidden_positions = []
+            visible_ink = [[] for _ in range(4)]
+            for index in range(image.n_frames):
+                image.seek(index)
+                self.assertEqual(image.info["duration"], 600)
+                image_gray = image.convert("L")
+                missing = []
+                for position, x in enumerate(range(38, 280, 68)):
+                    glyph = image_gray.crop((x - 24, 22, x + 24, 66))
+                    ink = sum(pixel < 120 for pixel in glyph.get_flattened_data())
+                    if ink < 40:
+                        missing.append(position)
+                    else:
+                        visible_ink[position].append(ink)
+                self.assertEqual(len(missing), 1)
+                hidden_positions.extend(missing)
+            self.assertCountEqual(hidden_positions, range(4))
+            for ink in visible_ink:
+                self.assertGreaterEqual(min(ink), 80)
+                self.assertLessEqual(max(ink) - min(ink), 40)
 
     def test_unknown_type_and_origin_validation(self):
         with self.assertRaises(ValueError):
@@ -123,6 +152,143 @@ class VerificationTests(TestCase):
             headers={"Authorization": "Bearer " + self.secret})
         self.assertEqual(result.status_code, 200)
         self.assertTrue(result.json()["success"])
+
+    def test_gif_letters_requires_opt_in_and_checks_the_complete_order(self):
+        self.generator.stop()
+        self.enterContext(patch("verification.generators.secrets.choice", side_effect=list("QAFM")))
+        session_data = {"site_key": self.site.key, "action": "register", "context_id": "context_gif_12345",
+                        "origin": ORIGIN, "challenge_type": "gif_letters"}
+        authorization = {"Authorization": "Bearer " + self.secret}
+        denied = self.client.post("/v1/sessions", json=session_data, headers=authorization)
+        self.assertEqual(denied.json()["error_code"], "TYPE_DENIED")
+        self.site.challenge_types.append("gif_letters")
+        self.store.save(self.site)
+        session = self.client.post("/v1/sessions", json=session_data, headers=authorization)
+        self.assertEqual(session.status_code, 201)
+        browser = {"site_key": self.site.key, "session_ticket": session.json()["session_ticket"]}
+        headers = {"Origin": ORIGIN}
+        challenge = self.client.post("/v1/challenges", json=browser, headers=headers).json()
+        self.assertEqual(challenge["challenge_type"], "gif_letters")
+        self.assertNotIn("answer", challenge)
+        self.assertNotIn("answer", challenge["payload"])
+        key = self.service.key(browser["session_ticket"].split(".")[0])
+        private = json.loads(self.service.redis.get(key))["challenge"]
+        self.assertEqual(private["answer_hash"], answer_digest(challenge["challenge_id"], "QAFM", self.settings.secret_key))
+        self.assertIsNone(private["solution"])
+        path = f'/v1/challenges/{challenge["challenge_id"]}/verify'
+        for invalid in ("QAF", "MAFQ"):
+            result = self.client.post(path, json={**browser, "answer": invalid}, headers=headers)
+            self.assertEqual(result.json()["error_code"], "ANSWER_INVALID")
+        result = self.client.post(path, json={**browser, "answer": "qafm"}, headers=headers)
+        self.assertEqual(result.status_code, 200)
+        data = {"site_key": self.site.key, "token": result.json()["verification_token"],
+                "action": session_data["action"], "context_id": session_data["context_id"]}
+        self.assertTrue(self.client.post("/v1/siteverify", json=data, headers=authorization).json()["success"])
+        self.assertEqual(self.client.post("/v1/siteverify", json=data, headers=authorization).json()["error_code"], "TOKEN_USED")
+
+    def hosted_session(self):
+        self.site.hosted_challenge_type = "text"
+        self.store.save(self.site)
+        response = self.client.post("/v1/hosted/sessions", json={"site_key": self.site.key},
+                                    headers={"Origin": ORIGIN})
+        self.assertEqual(response.status_code, 201)
+        self.assertEqual(response.headers["cache-control"], "no-store")
+        self.assertEqual(response.headers["access-control-allow-origin"], ORIGIN)
+        return {key: response.json()[key] for key in ("site_key", "session_ticket")}
+
+    def test_hosted_key_to_one_time_token_and_separate_verification_modes(self):
+        browser = self.hosted_session()
+        headers = {"Origin": ORIGIN}
+        challenge = self.client.post("/v1/challenges", json=browser, headers=headers)
+        self.assertEqual(challenge.json()["challenge_type"], "text")
+        verified = self.client.post(f'/v1/challenges/{challenge.json()["challenge_id"]}/verify',
+                                    json={**browser, "answer": "ABCDE"}, headers=headers)
+        self.assertEqual(verified.status_code, 200)
+        payload = {"site_key": self.site.key, "token": verified.json()["verification_token"]}
+        auth = {"Authorization": "Bearer " + self.secret}
+        self.assertEqual(self.client.post("/v1/hosted/siteverify", json=payload).json()["error_code"], "SITE_AUTH_FAILED")
+        self.assertEqual(self.client.post("/v1/hosted/siteverify", json=payload, headers={
+            "Authorization": "Bearer ss_wrong_site_secret_for_tests"}).json()["error_code"], "SITE_AUTH_FAILED")
+        wrong_mode = self.client.post("/v1/siteverify", json={**payload, "action": "register",
+                                      "context_id": "context_test_12345"}, headers=auth)
+        self.assertEqual(wrong_mode.json()["error_code"], "CONTEXT_MISMATCH")
+        _, bound_token = self.passed()
+        wrong_mode = self.client.post("/v1/hosted/siteverify", json={**payload, "token": bound_token}, headers=auth)
+        self.assertEqual(wrong_mode.json()["error_code"], "CONTEXT_MISMATCH")
+        result = self.client.post("/v1/hosted/siteverify", json=payload, headers=auth)
+        self.assertEqual(result.status_code, 200)
+        self.assertEqual(result.json()["hostname"], "127.0.0.1")
+        self.assertNotIn("context_id", result.json())
+        self.assertEqual(self.client.post("/v1/hosted/siteverify", json=payload, headers=auth).json()["error_code"], "TOKEN_USED")
+
+    def test_hosted_is_opt_in_with_exact_origin_server_policy_and_limits(self):
+        path = "/v1/hosted/sessions"
+        body = {"site_key": self.site.key}
+        self.assertEqual(self.client.post(path, json=body, headers={"Origin": ORIGIN}).json()["error_code"], "HOSTED_DISABLED")
+        browser = self.hosted_session()
+        for headers in ({}, {"Origin": "null"}, {"Origin": ORIGIN + "0"}):
+            self.assertEqual(self.client.post(path, json=body, headers=headers).json()["error_code"], "ORIGIN_DENIED")
+        for key, value in (("challenge_type", "digits"), ("context_id", "client_supplied_context")):
+            self.assertEqual(self.client.post(path, json={**body, key: value}, headers={"Origin": ORIGIN}).status_code, 400)
+        self.site.hosted_challenge_type = None
+        self.store.save(self.site)
+        response = self.client.post("/v1/challenges", json=browser, headers={"Origin": ORIGIN})
+        self.assertEqual(response.json()["error_code"], "POLICY_CHANGED")
+        for _ in range(60):
+            self.service.rate_limit("hosted_ip", "testclient", 120)
+        response = self.client.post(path, json=body, headers={"Origin": ORIGIN})
+        self.assertEqual(response.status_code, 429)
+        self.assertEqual(response.headers["retry-after"], "60")
+
+    def adaptive_session(self, **overrides):
+        payload = {"site_key": self.site.key, "action": "register", "context_id": "context_test_12345",
+                   "origin": ORIGIN, "risk_mode": "adaptive", **overrides}
+        response = self.client.post("/v1/sessions", json=payload, headers={"Authorization": "Bearer " + self.secret})
+        self.assertEqual(response.status_code, 201, response.json())
+        return response.json()["session_ticket"]
+
+    def test_adaptive_requires_server_opt_in_and_a_recent_consumed_interactive_challenge(self):
+        ticket = self.adaptive_session()
+        challenge = self.challenge(ticket)
+        self.assertEqual(challenge["decision"], "challenge")
+        first = self.service.verify(ticket, self.site.key, ORIGIN, challenge["challenge_id"], "ABCDE")["verification_token"]
+        self.assertEqual(self.challenge(self.adaptive_session())["decision"], "challenge")  # Not consumed yet.
+        settings = {"site_key": self.site.key, "action": "register", "context_id": "context_test_12345"}
+        auth = {"Authorization": "Bearer " + self.secret}
+        result = self.client.post("/v1/siteverify", json={**settings, "token": first}, headers=auth)
+        self.assertEqual(result.json()["verification_method"], "challenge")
+        self.assertEqual(self.challenge(self.session())["decision"], "challenge")
+        for override in ({"context_id": "another_context_test"}, {"challenge_type": "digits"}, {"action": "login"}):
+            self.assertEqual(self.challenge(self.adaptive_session(**override))["decision"], "challenge")
+        with ThreadPoolExecutor(max_workers=3) as pool:
+            decisions = list(pool.map(lambda _: self.challenge(self.adaptive_session()), range(3)))
+        passes = [decision for decision in decisions if decision["decision"] == "pass"]
+        self.assertEqual(len(passes), 1)
+        self.assertNotIn("payload", passes[0])
+        adaptive = {**settings, "token": passes[0]["verification_token"]}
+        strict = self.client.post("/v1/siteverify", json=adaptive, headers=auth)
+        self.assertEqual(strict.json()["error_code"], "CHALLENGE_REQUIRED")
+        result = self.client.post("/v1/siteverify", json={**adaptive, "allow_adaptive": True}, headers=auth)
+        self.assertEqual(result.json()["verification_method"], "adaptive")
+        replay = self.client.post("/v1/siteverify", json={**adaptive, "allow_adaptive": True}, headers=auth)
+        self.assertEqual(replay.json()["error_code"], "TOKEN_USED")
+        self.assertEqual(self.challenge(self.adaptive_session())["decision"], "challenge")  # No renewal.
+
+    def test_expired_credit_reverts_to_challenge_and_browser_cannot_select_mode(self):
+        ticket = self.adaptive_session()
+        challenge = self.challenge(ticket)
+        token = self.service.verify(ticket, self.site.key, ORIGIN, challenge["challenge_id"], "ABCDE")["verification_token"]
+        self.service.consume(self.site, token, "register", "context_test_12345")
+        next_ticket = self.adaptive_session()
+        self.assertGreater(self.edit_state(next_ticket)["recent_until"], time.time())
+        self.edit_state(next_ticket, recent_until=time.time() - 1)
+        self.assertEqual(self.challenge(next_ticket)["decision"], "challenge")
+        hosted = self.client.post("/v1/hosted/sessions", headers={"Origin": ORIGIN},
+                                  json={"site_key": self.site.key, "risk_mode": "adaptive"})
+        self.assertEqual(hosted.status_code, 400)
+        browser = self.client.post("/v1/challenges", headers={"Origin": ORIGIN},
+                                   json={"site_key": self.site.key, "session_ticket": next_ticket, "risk_mode": "adaptive"})
+        self.assertEqual(browser.status_code, 400)
 
     def test_origin_and_ticket_binding(self):
         ticket = self.session()
@@ -260,7 +426,7 @@ class VerificationTests(TestCase):
     def test_registered_origins_get_credential_free_cors_preflight(self):
         headers = {"Origin": ORIGIN, "Access-Control-Request-Method": "POST",
                    "Access-Control-Request-Headers": "content-type"}
-        for path in ("/v1/challenges", "/v1/challenges/ch_example/verify"):
+        for path in ("/v1/hosted/sessions", "/v1/challenges", "/v1/challenges/ch_example/verify"):
             response = self.client.options(path, headers=headers)
             self.assertEqual(response.status_code, 200)
             self.assertEqual(response.headers["access-control-allow-origin"], ORIGIN)
@@ -284,7 +450,7 @@ class VerificationTests(TestCase):
         self.assertNotIn("access-control-allow-origin", response.headers)
 
     def test_server_only_endpoints_do_not_opt_into_cors(self):
-        for path in ("/v1/sessions", "/v1/siteverify"):
+        for path in ("/v1/sessions", "/v1/siteverify", "/v1/hosted/siteverify"):
             preflight = self.client.options(path, headers={"Origin": ORIGIN,
                 "Access-Control-Request-Method": "POST", "Access-Control-Request-Headers": "content-type,authorization"})
             self.assertNotIn("access-control-allow-origin", preflight.headers)

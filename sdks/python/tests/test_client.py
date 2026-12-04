@@ -75,6 +75,29 @@ class ClientTests(TestCase):
         self.assertNotIn('rotation_source', body)
         self.assertNotIn('image_set_id', body)
 
+    def test_hosted_verifies_without_a_session_or_business_context(self):
+        hosted = {key: value for key, value in FIXTURE['verification'].items() if key not in ('action', 'context_id')}
+        self.server.reply = lambda path: (200, hosted)
+        self.assertTrue(self.client.verify_hosted(token='token.example').success)
+        path, body, headers = self.server.requests[0]
+        self.assertEqual(path, '/starlock/v1/hosted/siteverify')
+        self.assertEqual(body, {'site_key': FIXTURE['site_key'], 'token': 'token.example'})
+        self.assertEqual(headers['Authorization'], 'Bearer ' + SECRET)
+        hosted['site_key'] = 'wrong-site'
+        with self.assertRaisesRegex(StarLockError, 'PROTOCOL_ERROR'):
+            self.client.verify_hosted(token='token.example')
+
+    def test_adaptive_requires_explicit_opt_in_on_both_requests(self):
+        self.client.create_session(action='login', context_id='context_sdk_example_123',
+                                   origin='https://app.example.com', risk_mode='adaptive')
+        self.assertEqual(self.server.requests[0][1]['risk_mode'], 'adaptive')
+        self.server.reply = lambda path: (200, {**FIXTURE['verification'], 'verification_method': 'adaptive'})
+        fields = {'token': 'token.example', 'action': 'login', 'context_id': 'context_sdk_example_123'}
+        with self.assertRaisesRegex(StarLockError, 'PROTOCOL_ERROR'):
+            self.client.siteverify(**fields)
+        self.assertNotIn('allow_adaptive', self.server.requests[1][1])
+        self.assertEqual(self.client.siteverify(**fields, allow_adaptive=True).verification_method, 'adaptive')
+        self.assertIs(self.server.requests[2][1]['allow_adaptive'], True)
     def test_api_errors_are_typed_and_never_automatically_retried(self):
         self.server.reply = lambda path: (429, FIXTURE['error'])
         with self.assertRaises(StarLockError) as raised:

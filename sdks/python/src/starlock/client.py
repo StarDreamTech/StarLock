@@ -9,7 +9,7 @@ from urllib.error import HTTPError, URLError
 from urllib.parse import urlsplit
 from urllib.request import HTTPRedirectHandler, HTTPSHandler, Request, build_opener
 
-ChallengeType = Literal["text", "digits", "arithmetic", "slider", "bezier_slider", "rotate", "text_click", "semantic_grid"]
+ChallengeType = Literal["text", "digits", "arithmetic", "slider", "bezier_slider", "rotate", "text_click", "semantic_grid", "gif_letters"]
 MAX_RESPONSE_BYTES = 65_536
 
 
@@ -37,6 +37,16 @@ class VerificationResult:
     site_key: str
     action: str
     context_id: str
+    hostname: str
+    challenge_type: str
+    verified_at: str
+    verification_method: Literal["challenge", "adaptive"] | None = None
+
+
+@dataclass(frozen=True)
+class HostedVerificationResult:
+    success: bool
+    site_key: str
     hostname: str
     challenge_type: str
     verified_at: str
@@ -110,24 +120,42 @@ class Client:
 
     def create_session(self, *, action: str, context_id: str, origin: str, challenge_type: ChallengeType = "text",
                        rotation_source: Literal["preset", "procedural"] | None = None,
-                       image_set_id: str | None = None) -> Session:
+                       image_set_id: str | None = None,
+                       risk_mode: Literal["challenge", "adaptive"] = "challenge") -> Session:
         payload = {"action": action, "context_id": context_id, "origin": origin, "challenge_type": challenge_type}
         if rotation_source is not None:
             payload["rotation_source"] = rotation_source
         if image_set_id is not None:
             payload["image_set_id"] = image_set_id
+        if risk_mode != "challenge":
+            payload["risk_mode"] = risk_mode
         data = self._post("/v1/sessions", payload)
         if (data.get("site_key") != self.site_key or not isinstance(data.get("session_ticket"), str) or
                 not data["session_ticket"] or type(data.get("expires_in")) is not int or data["expires_in"] <= 0):
             raise StarLockError("PROTOCOL_ERROR", "StarLock returned an invalid session")
         return Session(data["site_key"], data["session_ticket"], data["expires_in"])
 
-    def siteverify(self, *, token: str, action: str, context_id: str) -> VerificationResult:
-        data = self._post("/v1/siteverify", {"token": token, "action": action, "context_id": context_id})
-        fields = ("hostname", "challenge_type", "verified_at")
-        if (data.get("success") is not True or data.get("site_key") != self.site_key or
-                data.get("action") != action or data.get("context_id") != context_id or
-                any(not isinstance(data.get(field), str) or not data[field] for field in fields)):
+    def siteverify(self, *, token: str, action: str, context_id: str, allow_adaptive: bool = False) -> VerificationResult:
+        payload = {"token": token, "action": action, "context_id": context_id}
+        if allow_adaptive:
+            payload["allow_adaptive"] = allow_adaptive
+        data = self._post("/v1/siteverify", payload)
+        self._validate_verification(data)
+        method = data.get("verification_method")
+        if (data.get("action") != action or data.get("context_id") != context_id or
+                method not in (None, "challenge", "adaptive") or (method == "adaptive" and not allow_adaptive)):
             raise StarLockError("PROTOCOL_ERROR", "StarLock returned an invalid verification result")
         return VerificationResult(True, self.site_key, action, context_id, data["hostname"],
-                                  data["challenge_type"], data["verified_at"])
+                                  data["challenge_type"], data["verified_at"], method)
+
+    def verify_hosted(self, *, token: str) -> HostedVerificationResult:
+        data = self._post("/v1/hosted/siteverify", {"token": token})
+        self._validate_verification(data)
+        return HostedVerificationResult(True, self.site_key, data["hostname"], data["challenge_type"],
+                                        data["verified_at"])
+
+    def _validate_verification(self, data):
+        fields = ("hostname", "challenge_type", "verified_at")
+        if (data.get("success") is not True or data.get("site_key") != self.site_key or
+                any(not isinstance(data.get(field), str) or not data[field] for field in fields)):
+            raise StarLockError("PROTOCOL_ERROR", "StarLock returned an invalid verification result")

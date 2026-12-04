@@ -6,19 +6,25 @@
 
 # 星锁 · StarLock
 
-面向网站与 Web 应用的人机验证服务，提供托管前端组件、服务端验证接口和站点配置。当前支持数字、字符、算术、直线拼图、曲线拼图、圆环旋转、文字点选与语义九宫格八种题型，可用于注册、登录、发送验证码、评论和敏感操作。
+面向网站与 Web 应用的人机验证服务，提供托管前端组件、服务端验证接口和站点配置。当前支持数字、字符、算术、直线拼图、曲线拼图、圆环旋转、文字点选、语义九宫格与 GIF 字母九种题型，可用于注册、登录、发送验证码、评论和敏感操作。
 
-产品方向参考 Google reCAPTCHA 与 hCaptcha：以风险判断决定是否需要交互，再按场景选择合适的挑战。项目独立实现，不承诺与第三方产品的协议或安全能力等价。
+产品方向参考 Google reCAPTCHA、Cloudflare Turnstile 与 hCaptcha，核心理念是 **“少让真人做题，做题就做 AI 最难解的题”**：先以风险判断和无感校验放行绝大多数真实用户，再对可疑流量按场景下发抗多模态 AI 的交互挑战。项目独立实现，不承诺与第三方产品的协议或安全能力等价。
 
-> 当前版本：`0.8.0` 本地开发版。Python + FastAPI + Redis 提供验证 API，托管 `api.js` 提供圆环旋转、直线滑块、曲线滑块、文字顺序点选、语义九宫格、数字、字符和算术八种验证界面。滑块支持独立贝塞尔速度缓动、同步旋转、四种图形及多缺口干扰；Vue 3 与 React 组件通过加载器复用同一份远程 SDK。已实现按站点来源授权的跨源挑战接口，保留业务后端创建会话与复核凭证的流程。文字点选和静态语义九宫格已实现；多轮换图、无感风控和行为评分待开发。已提供 Pages 静态交互 demo，演示在浏览器内判定。正式验证 API、npm 包与 CDN 仍在后续部署范围。
+> **开源版与 StarLock Pro / Cloud**：本仓库提供完整的 MIT 开源核心、九种基础题型与自托管能力；星锁云托管会员版（StarLock Pro / Cloud）在保持验证协议 100% 兼容的前提下，进一步提供 Managed 无感智能分流、自适应工作量证明（PoW）、私有动态对抗图、微轨迹行为风控，以及参照物朝向对齐、动态帧间规律、拖拽归位、条件点选和无障碍语音等增强能力。
+
+**两把 Key 接入**：开通托管模式后，网页使用公开 `site_key` 加载星锁组件，业务后端使用 `site_secret` 复核一次性凭证，无需另写创建会话的业务接口。需要绑定用户会话或操作时，仍可选用原有业务绑定模式。[快速接入](docs/integration.md#两把-key-快速接入)
+
+**提交时触发**：网页可以不显示验证码按钮，在提交时执行；服务端返回题目才弹出。业务绑定模式还可按规则为近期已验证的同一会话免弹题一次。[无感接入](docs/integration.md#提交时触发与免弹题)
+
+> 当前版本：`0.8.0` 本地开发版。Python + FastAPI + Redis 提供验证 API，托管 `api.js` 提供圆环旋转、直线滑块、曲线滑块、文字顺序点选、语义九宫格、数字、字符、算术与 GIF 字母九种验证界面。滑块支持独立贝塞尔速度缓动、同步旋转、四种图形及多缺口干扰；Vue 3 与 React 组件通过加载器复用同一份远程 SDK。已实现按站点来源授权的跨源挑战接口，保留业务后端创建会话与复核凭证的流程。文字点选和静态语义九宫格已实现；支持提交时触发和规则式免弹题；多轮换图与行为评分待开发。已提供 Pages 静态交互 demo，演示在浏览器内判定。正式验证 API、npm 包与 CDN 仍在后续部署范围。
 
 [在线试玩](https://stardreamtech.github.io/projects/starlock/demo/) · [项目介绍](https://stardreamtech.github.io/projects/starlock/) · [接入指南](docs/integration.md) · [Vue 示例](docs/examples/VueIntegration.vue) · [React 示例](docs/examples/ReactIntegration.tsx) · [Python / Go SDK](docs/server-sdks.md) · [验证记录](docs/verification.md)
 
 ## 在线试玩
 
-打开 [八种验证码交互 demo](https://stardreamtech.github.io/projects/starlock/demo/)，默认进入圆环旋转题。点击题型即可在紧凑弹窗中切换，支持换题、输入、拖动和键盘微调。演示复用项目的验证码界面与客户端，在浏览器内判定公开样题。业务接入时由后端创建会话、校验答案和复核凭证。
+打开 [已发布的验证码交互 demo](https://stardreamtech.github.io/projects/starlock/demo/)，默认进入圆环旋转题。点击题型即可在紧凑弹窗中切换，支持换题、输入、拖动和键盘微调。演示复用项目的验证码界面与客户端，在浏览器内判定公开样题。业务接入时由后端创建会话、校验答案和复核凭证。
 
-静态 demo 的源码在 `examples/static-demo/`，`npm run dev:demo` 可以独立启动。构建与发布方式见 [demo 说明](examples/static-demo/README.md)。
+静态 demo 的源码在 `examples/static-demo/`，`npm run dev:demo` 可以独立启动，本地版含 GIF 字母题。构建与发布方式见 [demo 说明](examples/static-demo/README.md)。
 
 ## 本地运行
 
@@ -85,7 +91,7 @@ STARLOCK_PUBLIC_URL=https://verify.example.com/ npm run build
 
 ### Python 与 Go 业务后端接入
 
-已提供 Python 同步 SDK 和 Go SDK，分别位于 `sdks/python` 与 `sdks/go`。两者使用标准库，封装会话创建、八种题型参数、一次性凭证复核、超时及类型化错误，Go 接受 context 并支持并发复用。
+已提供 Python 同步 SDK 和 Go SDK，分别位于 `sdks/python` 与 `sdks/go`。两者使用标准库，封装会话创建、九种题型参数、一次性凭证复核、超时及类型化错误，Go 接受 context 并支持并发复用。
 
 Python 从本仓库安装。
 
@@ -155,6 +161,7 @@ import { StarLock } from '@starlock/react'
 | `bezier_slider` | 图形沿三次贝塞尔路径变速、旋转 | 第二阶段 | 已实现，空间与速度曲线独立，校验位置和角度 |
 | `text_click` | 按提示顺序点选三个指定汉字 | 第三阶段 | 已实现，缩放坐标还原、顺序校验与撤销 |
 | `semantic_grid` | 根据问题含义选择九张图片中的全部正确项 | 第三阶段 | 已实现，静态九宫格、随机标识与集合校验 |
+| `gif_letters` | 四个固定位置，每帧显示三个字母，按从左到右输入 | 扩展 | 已实现，支持重播，按站点启用 |
 | `invisible` | 后台进行风险判断，必要时展示交互挑战 | 第四阶段 | 待开发，先规则判断，再考虑模型 |
 | `behavior` | 按场景组合拖动、排序、旋转等交互与行为信号 | 后续扩展 | 按实际需求加入，不一次性实现所有题型 |
 
@@ -228,7 +235,7 @@ sequenceDiagram
 5. **区分随机用途**：会话、挑战标识、凭证及答案生成使用安全随机源；纯视觉噪声可继续使用普通随机。算术结果用明确运算计算，迁移时去掉现有 `eval`。
 6. **检查生成质量**：补充字体分发许可与缺失字体处理、字符裁切、颜色对比度、算式可读性和答案唯一性检查。颜色题必须提供替代路径。
 
-当前已去掉旧注册、邮箱、答案展示与全局 settings 耦合，使用安全随机、HMAC 答案材料和 Redis 原子状态变更。传统输入题采用 Pillow 自带字体，文字点选使用随服务端分发的 Noto Sans SC（SIL OFL 1.1）；颜色类题目与复杂字体质量检查留待后续。旧仓库未修改。
+当前已去掉旧注册、邮箱、答案展示与全局 settings 耦合，使用安全随机、HMAC 答案材料和 Redis 原子状态变更。字符题、算术题、GIF 字母和文字点选都使用随服务端分发的 Noto Sans SC（SIL OFL 1.1），并叠加干扰线和弧线；颜色类题目留待后续。旧仓库未修改。
 
 ## 5. 建议技术方案与模块边界
 
@@ -267,14 +274,16 @@ docs/                   模块边界、接入、品牌提示词与验证记录
 
 ## 6. 当前 API 与后续协议
 
-下列四个 API 已实现。当前 `/v1/challenges` 始终返回 `decision: challenge`，支持 `text`、`digits`、`arithmetic`、`slider`、`bezier_slider`、`rotate`、`text_click`、`semantic_grid`，不接受客户端降低题型强度。`pass`、`deny` 与风险升级策略仍是后续扩展设计。[当前调用示例](docs/implementation.md) 可用于本地接入。
+下列四个 API 已实现。默认 `/v1/challenges` 返回 `decision: challenge`，支持上表九种已实现题型；业务绑定模式显式启用分流并命中近期复核资格时才会返回 `pass`。浏览器不能降低题型强度。[当前调用示例](docs/implementation.md) 可用于本地接入。
 
 ### API
 
 | 方法与路径 | 调用方 | 输入与结果 |
 | --- | --- | --- |
 | `POST /v1/sessions` | 接入方后端，携带站点密钥 | 创建绑定 `action`、`context_id` 的会话，返回 `session_ticket` |
-| `POST /v1/challenges` | 浏览器 SDK | 提交 `site_key`、会话票据，当前返回 `challenge`；通过与拒绝策略待实现 |
+| `POST /v1/challenges` | 浏览器 SDK | 提交 `site_key`、会话票据，默认返回 `challenge`，规则允许时返回 `pass` 和一次性凭证 |
+| `POST /v1/hosted/sessions` | 浏览器 SDK | 仅凭公开 `site_key` 为已启用托管的站点创建票据，检查浏览器来源 |
+| `POST /v1/hosted/siteverify` | 业务后端 | 用站点密钥核验并消费托管 token，不要求业务上下文 |
 | `POST /v1/challenges/{challenge_id}/verify` | 浏览器 SDK | 携带同会话票据，提交本题答案与交互数据，成功时签发一次性凭证 |
 | `POST /v1/siteverify` | 接入方后端，携带站点密钥 | 校验并消费凭证，核对服务端提供的预期动作与上下文 |
 
@@ -374,10 +383,10 @@ u = clamp(按下时进度 + 指针水平位移 / (轨道宽度 - 手柄宽度), 
 现有站点不会自动扩大题型授权。按需要明确更新（将 `site_example` 替换为自己的公开站点标识，列表会覆盖原授权）：
 
 ```bash
-env STARLOCK_DEBUG=1 .venv/bin/python server/cli.py set-site-types site_example --challenge-type text --challenge-type digits --challenge-type arithmetic --challenge-type slider --challenge-type bezier_slider --challenge-type rotate --challenge-type text_click --challenge-type semantic_grid
+env STARLOCK_DEBUG=1 .venv/bin/python server/cli.py set-site-types site_example --challenge-type text --challenge-type digits --challenge-type arithmetic --challenge-type slider --challenge-type bezier_slider --challenge-type rotate --challenge-type text_click --challenge-type semantic_grid --challenge-type gif_letters
 ```
 
-新建站点默认允许当前八种题型，也可在 `create-site` 中重复传 `--challenge-type` 缩小范围。本地两个演示站点已显式开启八种题型，已有其他站点保留原授权。
+不显式配置时，新建站点仍允许原有八种题型。可通过 `create-site` 或上述命令启用 GIF 字母题；已有站点保留原授权。
 
 ### 圆环旋转（`rotate`）
 
@@ -398,7 +407,7 @@ env STARLOCK_DEBUG=1 .venv/bin/python server/cli.py set-site-types site_example 
 
 新站点默认包含 `rotate`；旧站点需用上面的完整题型清单显式开启。本地演示站点已开启。官网默认展示该题，普通网页、Vue 和 React 组件均自动识别题面，无须额外前端属性。
 
-## 8. 文字点选与语义九宫格（已实现）
+## 8. 文字点选、语义九宫格与 GIF 字母（已实现）
 
 ### 文字顺序点选（`text_click`）
 
@@ -426,6 +435,12 @@ env STARLOCK_DEBUG=1 .venv/bin/python server/cli.py set-site-types site_example 
 
 两类题型沿用三次尝试、过期、换题替换、站点/动作/上下文绑定和一次性凭证复核。HTML、Vue 与 React 自动识别新题面；部署时同时更新后端与 `0.8.0` 托管 SDK。旧站点使用上一节的完整题型命令明确授权。
 
+### GIF 字母（`gif_letters`）
+
+四个字母各占一个固定位置，四帧轮流隐藏一个位置。字母使用 Noto Sans SC 的不同字重和轻微旋转，画面有干扰线、弧线和网点。每帧 600 毫秒，默认播放两轮，可重播原题或换题。启用系统减弱动态效果时，动画等待用户点播放。答案为从左到右的四个英文字母，不区分大小写。
+
+正式题面只下发 GIF 和说明，不发送答案字段；答案复用服务端校验与一次性凭证。此题型增加了交互方式，尚未评估抗识别强度。站点启用方式见[接入指南](docs/integration.md#gif-字母题)。
+
 ### 图片体积与素材范围
 
 - 十二张新增素材以 `768 × 768` JPEG 保存，每张约 `64–133 KB`。九宫格实际下发 `192 × 192` 缩略图，每张约 `7–12 KB`。
@@ -437,7 +452,7 @@ env STARLOCK_DEBUG=1 .venv/bin/python server/cli.py set-site-types site_example 
 
 ## 9. 无感验证与策略升级
 
-初版采用可解释规则：结合站点与动作、请求频率、会话连续性、近期失败情况、网络信誉以及组件内必要的交互信号，返回 `pass`、`challenge` 或 `deny`。组件加载成功、浏览器支持某个 API、单个行为特征，均不能单独作为“人类证明”。
+已实现提交时触发，以及按业务后端授权、近期交互复核和同一会话范围分流的规则。默认出题；只有业务后端在创建和复核时都明确启用，才接受免弹题的一次性凭证。参见[接入说明](docs/integration.md#提交时触发与免弹题)。网络信誉、行为评分与独立拒绝策略仍属后续工作；基础限流不变。
 
 策略按业务场景配置：注册、登录和发送验证码可以有不同要求；前端不能自行选择较弱策略。题型升级要有次数与耗时上限，无法完成时给出受控替代途径，避免无限弹出更难的题目。
 
@@ -478,7 +493,7 @@ env STARLOCK_DEBUG=1 .venv/bin/python server/cli.py set-site-types site_example 
 - 已实现文字顺序点选和静态语义九宫格，复用服务端生命周期、托管 SDK 与 Pages 试玩。
 - 已检查归一化坐标、顺序与集合、错误重试、换题、过期、随机标识和图片大小。多轮换图、扩充语义分类与标签后台留待后续。
 
-### 第四阶段：无感与按风险升级
+### 第四阶段：无感与按风险升级（规则版已实现）
 
 - 建立规则基线、站点策略、有限次数的题型升级和基础观测，再依据数据评估模型。
 - 验收：明确无感通过率、交互触发率、完成率、耗时和业务滥用结果；不以交互通过率替代真实安全效果，不在无标注数据时宣称误放率或误拦率。
