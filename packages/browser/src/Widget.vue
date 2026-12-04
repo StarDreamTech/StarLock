@@ -82,7 +82,15 @@ defineExpose({ start, refresh, reset })
       <strong>星锁验证</strong>
     </div>
     <div v-if="state.status === 'success'" class="sl-success" role="status">
-      <span class="sl-check" aria-hidden="true">✓</span><strong>验证通过</strong><p>本次验证已完成</p>
+      <span class="sl-pass-mark" aria-hidden="true">
+        <span class="sl-pass-orbit"><i></i><i></i><i></i></span>
+        <svg viewBox="0 0 48 48" class="sl-pass-shield">
+          <path class="sl-pass-shape" d="M24 4.5 39 10v11.5c0 10-6.4 17.3-15 20-8.6-2.7-15-10-15-20V10z" />
+          <path class="sl-pass-tick" d="m16.5 24.5 5.2 5.2L32 19.2" />
+        </svg>
+      </span>
+      <strong>验证通过</strong><p>本次验证已完成</p>
+      <small class="sl-pass-brand">星锁 StarLock · 星梦科技</small>
     </div>
     <form v-else @submit.prevent="submit">
       <p class="sl-instruction">{{ state.challenge?.payload.instruction || '正在准备验证…' }}</p>
