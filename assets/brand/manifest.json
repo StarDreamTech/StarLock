@@ -22,15 +22,15 @@
   },
   {
     "file": "starlock.svg",
-    "bytes": 1130,
-    "sha256": "c52c1fb9c30aa8e6fc3f3452419473754b8e9cfb53a82429b1ca19c8168762cb",
-    "source": "user-provided StarDreamTech-project-logos.zip/starlock.svg"
+    "bytes": 1384,
+    "sha256": "a7bcb725cf4d51bb20aa57de9ee3890e677416d8d7550636f6825d4fb5ba2dbc",
+    "source": "StarLock 2026-12-27 vector refresh of StarDreamTech-project-logos.zip/starlock.svg"
   },
   {
     "file": "starlock.png",
-    "bytes": 61973,
-    "sha256": "2b7e84275eaf53640d90cbb24c732d110ec9cbfec33626c30ccb1dd74856b231",
-    "source": "user-provided StarDreamTech-project-logos.zip/starlock.png",
+    "bytes": 40883,
+    "sha256": "fc312b8e5f6516c138b16d78f0525360cef768fcc71ae0dc9e0b583126088e1d",
+    "source": "assets/brand/starlock.svg",
     "width": 256,
     "height": 256
   }

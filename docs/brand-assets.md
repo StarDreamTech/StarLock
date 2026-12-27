@@ -2,15 +2,15 @@
 
 ## 当前标准 Logo
 
-当前项目标识是紫粉色锁体与四角星形锁孔，不是星梦通用的蓝色代码五星。用户提供的 `StarDreamTech-project-logos.zip` 内含 `starlock.svg` 与 `starlock.png`，已逐字节复制到 `assets/brand/`，未重新生成或改动标识图形。
+星锁采用亮紫渐变底、珍珠白锁体和镂空四角星。2026-12-27 更新，沿用原标识的闭锁与星形锁孔。用户提供的 `StarDreamTech-project-logos.zip` 中的原件可在提交 `2623d62` 的 `assets/brand/` 找到。
 
 - [项目 SVG](../assets/brand/starlock.svg)：页头、favicon、页脚、品牌区；托管 SDK 内嵌同一文件的 data URL，独立接入无需额外下载 Logo。
 - [项目 PNG](../assets/brand/starlock.png)：保留用于其他展示与导出。
-- [素材清单](../assets/brand/manifest.json)：记录原件尺寸、字节数与 SHA-256。
+- [素材清单](../assets/brand/manifest.json)：记录当前文件来源、字节数与 SHA-256。
 
 ## 当前官网视觉
 
-2026-11-15 重做官网视觉，以深紫 `#110e1b`、雾白 `#faf9fc` 和浅兰紫 `#dcc4f2` 建立明暗节奏。首屏使用专用的 [宽幅玻璃锁体场景](../assets/brand/starlock-hero-v2.png)，配合无衬线大标题，图片贯穿首屏背景；完整锁体和四角星锁孔始终是主体。页头和页脚的标准 Logo 保持原件。
+2026-11-15 重做官网视觉，以深紫 `#110e1b`、雾白 `#faf9fc` 和浅兰紫 `#dcc4f2` 建立明暗节奏。首屏使用专用的 [宽幅玻璃锁体场景](../assets/brand/starlock-hero-v2.png)，配合无衬线大标题，图片贯穿首屏背景；完整锁体和四角星锁孔始终是主体。页头和页脚使用当前标准 Logo。
 
 官网的 `home.css` 统一导航、体验卡片、架构、接入代码和品牌区的字号、间距与状态。普通网页/React 接入示例继续使用原样式文件，托管验证码弹窗独立隔离。交互逻辑没有随官网重做；所有过渡遵循减少动态效果偏好。
 

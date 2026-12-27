@@ -13,7 +13,7 @@
 - 产品是可嵌入网站的人机验证服务；不与注册、发邮件等接入方业务耦合，也不承诺与 reCAPTCHA/hCaptcha 的协议或安全能力等价。来源：`README.md`。
 - 技术选型已采用 FastAPI + Pydantic + Uvicorn、Pillow、Redis；站点持久数据当前是 SQLite，不以旧 StarDream 的 Django/DRF 服务作为运行依赖。来源：`server/` 与 `docs/implementation.md`。
 - 托管脚本统一更新题面，Vue/React 包只封装接入与生命周期；无感触发与免弹题是独立能力，当前免题使用后端规则而非行为评分。来源：`README.md`、`docs/integration.md`。
-- 三个星梦项目须各有独立 Logo 并用于 README。星锁为紫色星形锁孔；README 图在 `.github/assets/starlock.svg`，应用品牌资源在 `assets/brand/`，应分别核对使用位置。来源：本项目 README、资源文件及本次对话已确认要求。
+- 三个星梦项目须各有独立 Logo 并用于 README。星锁以亮紫渐变底、白色锁体和镂空四角星为标识。`assets/brand/starlock.svg` 供网页和 SDK 共用，同步到 `.github/assets/starlock.svg`、`examples/static-demo/src/logo.svg`、`server/assets/admin/logo.svg`。更新时从 SVG 导出 256 像素 PNG，核对 `assets/brand/manifest.json` 和 `docs/brand-assets.md`。 [2026-12-27 | Codex | GPT-6]
 - 标准 Logo 与官网场景插画分开；插画不能替代项目标识。官网视觉资料见 `docs/brand-assets.md`、`docs/home-design.md`，与 `examples/playground/` 当前源码对照，旧首页设计记录不代表现行实现；当前官网和图集后台均有浏览器运行记录，见 `docs/verification.md`。
 - 当前官网为深紫/雾白、无衬线排版，完整紫色玻璃锁体贯穿首屏；标准 Logo 未改。先前的宋体加方形配图及抽象星轨首屏已退出使用。源码为 `examples/playground/src/App.vue`、`home.css`；主视觉原图 `assets/brand/starlock-hero-v2.png`，网页使用约 36 KB 的 WebP 衍生图，提示词与校验见 `docs/home-design.md`。
 
