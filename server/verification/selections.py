@@ -15,7 +15,13 @@ from .sliders import png
 
 ASSETS = Path(__file__).resolve().parents[1] / 'assets'
 CLICK_WIDTH, CLICK_HEIGHT, CLICK_COUNT = 300, 180, 3
-CLICK_CHARACTERS = '星月山水风云花鸟鱼雨春夏秋冬红蓝绿紫光梦海林石竹火马金银木'
+CLICK_CHARACTERS = (
+    '星月山水风云花鸟鱼雨春夏秋冬红蓝绿紫光梦海林石竹火马金银木'
+    '雪虹雷霞河湖松叶果泉岛桥城钟灯夜帆舟鹿兔猫象牛羊龙鹤燕'
+    '琴书画茶酒歌诗乐笑心安福喜香远晴空明天白飞南北东西路'
+    '彩沙田树园贝草浪帘窗船宫谷羽蝶鹰梅'
+)
+CLICK_OPTIONS = 8
 SEMANTIC_QUESTIONS = {
     'car': ('请选择所有用于道路行驶的小汽车', '请选择所有有四个车轮的小汽车'),
     'boat': ('请选择所有能在水上航行的交通工具', '请选择所有可以载人在水面行驶的交通工具'),
@@ -23,23 +29,44 @@ SEMANTIC_QUESTIONS = {
 }
 
 
+def _click_centres(rng):
+    # Start from a complete packing. Greedy random placement often gets stuck
+    # at seven, making the fallback grid the most frequent layout.
+    if rng.randrange(2):
+        centers = [(x + rng.randint(-6, 6), y + rng.randint(-12, 12))
+                   for y in (48, 132) for x in (42, 114, 186, 258)]
+    else:
+        staggered = [(x, y) for y in (36, 144) for x in (50, 150, 250)] + [(100, 90), (200, 90)]
+        centers = [(x + rng.randint(-10, 10), y + rng.randint(-1, 1)) for x, y in staggered]
+    for _ in range(3):
+        rng.shuffle(centers)
+        for i in range(len(centers)):
+            others = centers[:i] + centers[i + 1:]
+            for attempt in range(14):
+                if attempt < 7:
+                    x, y = rng.randint(35, CLICK_WIDTH - 35), rng.randint(35, CLICK_HEIGHT - 35)
+                else:
+                    x, y = centers[i][0] + rng.randint(-14, 14), centers[i][1] + rng.randint(-14, 14)
+                    if not (35 <= x <= CLICK_WIDTH - 35 and 35 <= y <= CLICK_HEIGHT - 35):
+                        continue
+                # Keep both the round hit areas and the square glyphs disjoint.
+                if all(math.hypot(x - u, y - v) >= 59 and max(abs(x - u), abs(y - v)) >= 51
+                       for u, v in others):
+                    centers[i] = (x, y)
+                    break
+    return centers
+
+
 def generate_text_click():
     rng = SystemRandom()
-    characters = rng.sample(CLICK_CHARACTERS, 6)
-    targets = rng.sample(range(6), CLICK_COUNT)
-    # Keep hit areas disjoint while avoiding a predictable two-row grid.
-    centers = []
-    for _ in range(120):
-        candidate = (rng.randint(35, CLICK_WIDTH - 35), rng.randint(35, CLICK_HEIGHT - 35))
-        if all(math.dist(candidate, other) >= 65 for other in centers):
-            centers.append(candidate)
-            if len(centers) == len(characters):
-                break
-    else:
-        centers = [(x + rng.randint(-9, 9), y + rng.randint(-6, 6)) for y in (44, 132) for x in (50, 150, 250)]
+    characters = rng.sample(CLICK_CHARACTERS, CLICK_OPTIONS)
+    targets = rng.sample(range(CLICK_OPTIONS), CLICK_COUNT)
+    centers = _click_centres(rng)
     rng.shuffle(centers)
     letters = [(char, x, y) for char, (x, y) in zip(characters, centers)]
     image = Lettering(rng, (CLICK_WIDTH, CLICK_HEIGHT), letters, chinese=True).render()
+    # Bound transfer size on small screens, without adding dithering to fine strokes.
+    image = image.quantize(colors=256, method=Image.Quantize.FASTOCTREE, dither=Image.Dither.NONE)
     payload = {'instruction': '请依次点击 ' + ' → '.join('「' + characters[index] + '」' for index in targets),
                'image': png(image), 'image_width': CLICK_WIDTH, 'image_height': CLICK_HEIGHT,
                'required_clicks': CLICK_COUNT}

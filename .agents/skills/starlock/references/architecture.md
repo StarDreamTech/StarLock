@@ -43,7 +43,7 @@ Redis 保存会话及短期挑战状态，`service.py` 使用 WATCH/MULTI/EXEC �
 
 `packages/browser/src/Widget.vue` 在 Shadow DOM 中仅内联自带的 `assets/brand/starlock-loader.svg`。原生 SVG 动画用 1.5 秒完成一次星形到锁形再回到星形的变换。加载与换题期间循环，题目就绪时在标题播放一次并淡回静态标识，不等待动画再开放输入。减少动态效果时只显示静态图标。回归用例见 `packages/browser/src/modal.test.ts`。 [2026-12-31 | Codex | GPT-6]
 
-`server/verification/lettering.py` 使用随仓库提供的字体，逐字处理透视、挤出侧面、倒角与曲线干扰，缩小后仅下发合成图。字符、数字和算术使用实色、切面或镶边。运算符限制旋转和透视，中文点选随机排布并保持点击区互不相交。GIF 字母复用字形与共享调色板。图像及原协议回归见 `tests/test_lettering.py` 和 `tests/test_verification.py`。已在 375 像素宽的 Chromium 模拟视口检查五种题型，未测真人通过率或抗识别率。 [2026-12-31 | Codex | GPT-6]
+`server/verification/lettering.py` 按题随机选用斜线、网点、霓虹、套印、波纹或浮雕，GIF 的四个固定字母与两个干扰字母共用风格。字体来源和子集覆盖见 `docs/selection-assets.md`。文字点选从 99 个字中抽 8 个，混用三种字体，先完整排布再随机移位。背景仅使用局部笔画与几何纹理。点选题在合成后转为 256 色索引 PNG，服务端仍按 3 次有序点击校验。回归见 `server/verification/tests/test_lettering.py` 和 `test_selections.py`。未标定真人通过率和抗识别率。 [2026-12-31 | Codex | GPT-6]
 
 `gif_letters` 的 `generators.py` 只将四个固定字母交给 `service.py` 进行 HMAC 校验，另抽两个不同且不在答案中的干扰字母。`lettering.py` 的 `orbit_frames` 每 600 毫秒换一个隐藏位置，干扰字母反向穿行，交会时上下错开。每轮 40 帧，默认两轮。普通站点仍需显式允许该题型。`Widget.vue` 在原题重播时不重复请求；静态试玩的公开答案只随试玩构建。详见 `docs/integration.md`。 [2026-12-31 | Codex | GPT-6]
 

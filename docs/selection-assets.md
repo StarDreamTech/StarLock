@@ -12,15 +12,23 @@
 
 当前自定义上传后台管理旋转和滑块的通用素材。语义图库使用独立清单，增加类别需要同时补齐图片、审核标签和明确题目；后台标注编辑与自定义语义题库尚待实现。
 
-## 中文字体
+## 字体与题面
 
-文字点选、字符题、算术题和 GIF 字母使用 Google Fonts 发布的 Noto Sans SC 可变字体。服务端渲染后返回图片，字体文件不进入前端下载。
+每次生成字符、数字、算术、GIF 字母或文字点选时，服务端随机选用斜线排线、网点印刷、霓虹描边、双色套印、波纹填充和立体浮雕中的一种。GIF 的固定字母和干扰字母共用字体与表现方式。运算符保持接近水平。浏览器只接收合并后的图像。
 
-- 字体路径为 `server/assets/fonts/NotoSansSC.ttf`。文字点选使用字重 600 或 700，字符题、算术题和 GIF 字母使用 800 或 900，并逐字旋转。
-- 来源为 [Google Fonts Noto Sans SC](https://github.com/google/fonts/tree/main/ofl/notosanssc)。
-- 授权为 SIL Open Font License 1.1，完整许可随文件保存为 `server/assets/fonts/OFL.txt`。
+文字点选从 99 个汉字中抽取 8 个，随机混排黑体、印刷体和手写体。背景叠加笔画局部、弧线和曲线纹理。生成器先排满 8 个位置，再逐个尝试移位。移动后点击区域和字形外框各自保持分离。服务端仍按 27 像素半径校验 3 次有序点击。静态试玩的四张 300 × 180 索引 PNG 约 23–26 KB。
 
-文字、位置、颜色和小角度旋转逐题生成。文字点选输出为 `300 × 180` PNG，当前约 12–15 KB。
+字体位于 `server/assets/fonts/`，各自附有 SIL Open Font License 1.1 许可。来源和使用范围如下。
+
+| 字体来源 | 本地文件 | 用途 |
+| --- | --- | --- |
+| [Noto Sans SC](https://github.com/google/fonts/tree/main/ofl/notosanssc) | `NotoSansSC.ttf`、`OFL.txt` | 可变字体，中文使用 600 和 700，其他字符使用 800 和 900 |
+| [Ma Shan Zheng](https://github.com/google/fonts/tree/main/ofl/mashanzheng) | `Brush.ttf`、`Brush-OFL.txt` | 手写体 |
+| [ZCOOL XiaoWei](https://github.com/google/fonts/tree/main/ofl/zcoolxiaowei) | `Print.ttf`、`Print-OFL.txt` | 印刷体和背景笔画 |
+| [Bungee](https://github.com/google/fonts/tree/main/ofl/bungee) | `Block.ttf`、`Block-OFL.txt` | 粗体填充与霓虹描边 |
+| [Lora](https://github.com/google/fonts/tree/main/ofl/lora) | `Serif.ttf`、`Serif-OFL.txt` | 衬线字，固定字重 700 |
+
+新增的四个文件是使用 FontTools 4.69.1 离线裁剪并改名的子集。中文子集覆盖 `selections.py` 的 `CLICK_CHARACTERS`，西文子集覆盖大写 A–Z、0–9 和 `+-=?`。扩充字符集时同步扩充对应子集并运行 `test_lettering.py`。运行服务无需安装 FontTools 或访问外部字体站。
 
 ## 网页图像
 

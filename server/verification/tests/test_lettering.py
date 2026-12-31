@@ -8,15 +8,58 @@ from unittest.mock import patch
 from PIL import Image, ImageChops
 
 from verification.generators import _encode_gif, generate
-from verification.lettering import INKS, SCALE, _orbit, _relief, orbit_frames, typeset
-from verification.selections import generate_text_click
+from verification.lettering import (HAN_FONTS, INKS, LATIN_FONTS, SCALE, STYLES, Lettering,
+                                    _ink, _orbit, _relief, orbit_frames, typeset)
+from verification.selections import CLICK_CHARACTERS, _click_centres, generate_text_click
 
 
 class LetteringTests(TestCase):
+    def test_fonts_cover_their_alphabets_without_missing_glyph_boxes(self):
+        self.assertEqual(len(set(CLICK_CHARACTERS)), len(CLICK_CHARACTERS))
+        for families, alphabet in ((HAN_FONTS, CLICK_CHARACTERS),
+                                   (set().union(*LATIN_FONTS.values()), "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789+-=?")):
+            for family in families:
+                with self.subTest(family=family, alphabet=alphabet):
+                    glyphs = [_ink(c, 700 if family == "NotoSansSC" else 0, family) for c in alphabet]
+                    self.assertTrue(all(g.getbbox() for g in glyphs))
+                    self.assertEqual(len({(g.size, g.tobytes()) for g in glyphs}), len(alphabet))
+
+    def test_every_style_is_distinct_and_the_gif_decoys_share_it(self):
+        samples = set()
+        for style in STYLES:
+            scene = typeset("QAFM", Random(8), style=style, animated=True)
+            samples.add(scene.render().tobytes())
+            with patch("verification.lettering.typeset", return_value=scene), \
+                    patch.object(scene, "glyph", wraps=scene.glyph) as paint:
+                next(orbit_frames("QAFM", "BS", Random(2)))
+            self.assertEqual([(call.args[0], call.args[-1]) for call in paint.call_args_list],
+                             [("B", scene.family), ("S", scene.family)])
+        self.assertEqual(len(samples), len(STYLES))
+
+    def test_all_eight_candidates_have_clearance_and_three_typefaces(self):
+        rng = Random(123)
+        for _ in range(100):
+            centers = _click_centres(rng)
+            self.assertEqual(len(centers), 8)
+            for i, (x, y) in enumerate(centers):
+                self.assertTrue(35 <= x <= 265 and 35 <= y <= 145)
+                for u, v in centers[:i]:
+                    self.assertGreater((x-u)**2 + (y-v)**2, 54**2)
+                    self.assertGreaterEqual(max(abs(x-u), abs(y-v)), 51)
+        letters = [(char, *pt) for char, pt in zip("琴绿风雨梦木飞花", centers)]
+        for style in STYLES:
+            with patch.object(Lettering, "glyph", autospec=True, side_effect=Lettering.glyph) as paint:
+                scene = Lettering(rng, (300, 180), letters, chinese=True, style=style)
+            self.assertEqual({call.args[-1] for call in paint.call_args_list}, set(HAN_FONTS))
+            for tile, (x, y) in scene.layers:
+                left, top, right, bottom = tile.getchannel("A").getbbox()
+                self.assertTrue(x + left >= 0 and y + top >= 0)
+                self.assertTrue(x + right <= 300*SCALE and y + bottom <= 180*SCALE)
+
     def test_mixed_runs_stay_inside_the_image_and_do_not_overlap(self):
-        for seed in range(12):
+        for seed, style in enumerate(STYLES * 2):
             for label in ("MMMMM", "69832", "1 - 8 = ?", "8 + 8 = ?"):
-                scene = typeset(label, Random(seed))
+                scene = typeset(label, Random(seed), style=style)
                 previous = 0
                 for tile, (x, y) in scene.layers:
                     ink = tile.getchannel("A").point(lambda a: 255 if a >= 128 else 0)
