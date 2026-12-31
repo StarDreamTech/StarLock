@@ -40,34 +40,26 @@ class GeneratorTests(TestCase):
                 else:
                     self.assertEqual(len(generated.answer), 5)
 
-    def test_gif_shows_three_letters_per_frame_at_fixed_positions(self):
-        generated = generate("gif_letters")
-        self.assertRegex(generated.answer, r"^[A-Z]{4}$")
+    def test_gif_has_four_fixed_answers_and_two_distinct_decoys(self):
+        from verification.lettering import orbit_frames
+
+        with patch("verification.generators.orbit_frames", wraps=orbit_frames) as render:
+            generated = generate("gif_letters")
+        answer, extras, _ = render.call_args.args
+        self.assertEqual(answer, generated.answer)
+        self.assertRegex(answer, r"^[A-Z]{4}$")
+        self.assertEqual(len(extras), 2)
+        self.assertEqual(len(set(extras)), 2)
+        self.assertTrue(set(answer).isdisjoint(extras))
+        self.assertEqual(set(generated.payload), {"image", "instruction", "image_width", "image_height", "input_mode"})
+        self.assertIn("忽略移动", generated.payload["instruction"])
         header, encoded = generated.payload["image"].split(",", 1)
         self.assertEqual(header, "data:image/gif;base64")
-        self.assertEqual(set(generated.payload), {"image", "instruction", "image_width", "image_height", "input_mode"})
         with Image.open(BytesIO(base64.b64decode(encoded))) as image:
-            self.assertEqual((image.format, image.size, image.n_frames, image.info["loop"]), ("GIF", (280, 88), 4, 1))
-            hidden_positions = []
-            visible_ink = [[] for _ in range(4)]
-            for index in range(image.n_frames):
-                image.seek(index)
-                self.assertEqual(image.info["duration"], 600)
-                image_gray = image.convert("L")
-                missing = []
-                for position, x in enumerate(range(38, 280, 68)):
-                    glyph = image_gray.crop((x - 24, 22, x + 24, 66))
-                    ink = sum(pixel < 120 for pixel in glyph.get_flattened_data())
-                    if ink < 40:
-                        missing.append(position)
-                    else:
-                        visible_ink[position].append(ink)
-                self.assertEqual(len(missing), 1)
-                hidden_positions.extend(missing)
-            self.assertCountEqual(hidden_positions, range(4))
-            for ink in visible_ink:
-                self.assertGreaterEqual(min(ink), 80)
-                self.assertLessEqual(max(ink) - min(ink), 40)
+            self.assertEqual((image.format, image.size, image.n_frames, image.info["loop"]), ("GIF", (280, 88), 40, 1))
+            for i in range(image.n_frames):
+                image.seek(i)
+                self.assertEqual(image.info["duration"], 60)
 
     def test_unknown_type_and_origin_validation(self):
         with self.assertRaises(ValueError):

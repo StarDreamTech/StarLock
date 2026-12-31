@@ -110,7 +110,7 @@ describe('choice challenge interactions', () => {
 describe('GIF letter challenge', () => {
   const image = 'data:image/gif;base64,R0lGODlh'
   const challenge = { ...base, challenge_type: 'gif_letters', payload: {
-    instruction: '从左到右输入 4 个字母', image, image_width: 280, image_height: 88, input_mode: 'text',
+    instruction: '忽略移动的字母，从左到右填 4 个固定字母', image, image_width: 280, image_height: 88, input_mode: 'text',
   } }
 
   it('replays locally and only submits four letters', async () => {

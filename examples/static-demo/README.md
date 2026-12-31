@@ -1,6 +1,6 @@
 # Pages 交互 demo
 
-公开试玩入口为 https://stardreamtech.github.io/projects/starlock/demo/ 。本地源码包含九种题型，新加入的 GIF 字母题随下一次 Pages 发布同步。默认打开圆环旋转题，点击题型卡直接切换，支持输入、拖动、换题和键盘操作。
+公开试玩入口为 https://stardreamtech.github.io/projects/starlock/demo/ 。共九种题型。GIF 字母题包含四个原地闪烁的字母和两个反向移动的干扰字母。默认打开圆环旋转题，点击题型卡直接切换，支持输入、拖动、换题和键盘操作。
 
 页面复用 `packages/browser` 的弹窗、题面和生命周期。`transport.ts` 在本页内判定公开样题，模拟答错、次数耗尽、换题和过期。样题包含公开答案，演示凭证使用 `demo_only` 前缀。业务接入继续使用正式服务端创建会话、验证和一次性凭证复核。
 

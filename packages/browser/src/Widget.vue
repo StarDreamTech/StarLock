@@ -102,7 +102,7 @@ defineExpose({ start, refresh, reset })
         @verify="client?.verify($event)" @error="emit('error', $event)" />
       <div v-else class="sl-image-frame">
         <template v-if="gifChallenge">
-          <img v-if="gifSource" :key="gifSource" :src="gifSource" alt="四个固定位置轮流缺一个字母的验证码动画" width="280" height="88" />
+          <img v-if="gifSource" :key="gifSource" :src="gifSource" alt="四个字母原地闪烁，另两个字母反向穿行" width="280" height="88" />
           <span v-else class="sl-loading">点击播放查看字母</span>
         </template>
         <img v-else-if="textChallenge" :src="textChallenge.payload.image" alt="需要识别的验证码图片" width="280" height="88" />

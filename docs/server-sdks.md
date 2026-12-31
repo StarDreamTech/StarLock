@@ -68,7 +68,7 @@ SDK 构造函数接收验证服务的 API 地址、公开站点标识和后端�
 | `rotate` | `starlock.Rotate` | 圆环旋转 |
 | `text_click` | `starlock.TextClick` | 文字顺序点选 |
 | `semantic_grid` | `starlock.SemanticGrid` | 语义九宫格 |
-| `gif_letters` | `starlock.GIFLetters` | 动画中按位置辨认四个字母（站点需显式启用） |
+| `gif_letters` | `starlock.GIFLetters` | 忽略移动字母，按位置辨认四个闪烁字母（站点需显式启用） |
 
 会话可指定 `rotation_source` / `RotationSource` 和 `image_set_id` / `ImageSetID`。来源仅用于旋转题，图片集适用于预设旋转与滑块。使用规则见 [图片集指南](image-sets.md)。已有站点授权保持原范围，需要通过 CLI 显式开启新增题型。
 

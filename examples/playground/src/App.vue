@@ -26,7 +26,7 @@ const kinds: { type: ChallengeType; name: string; description: string; hint: str
   { type: 'digits', name: '数字验证', description: '熟悉的数字，也是一种轻巧的选择。', hint: '输入图片中的数字，确认即可完成。', icon: '' },
   { type: 'text', name: '字符验证', description: '从字符里，找回清晰的答案。', hint: '输入图片中的字符，字母不区分大小写。', icon: '' },
   { type: 'arithmetic', name: '算术验证', description: '用一道小算式，开启一次交互。', hint: '算出图片中的结果，输入后确认。', icon: '' },
-  { type: 'gif_letters', name: 'GIF 字母', description: '四个位置，每帧少一个字母。', hint: '可重播动画，按从左到右的顺序输入四个字母。', icon: 'M3 5h18v14H3zM10 9l5 3-5 3z' },
+  { type: 'gif_letters', name: 'GIF 字母', description: '四个字母原地闪烁，另两个字母反向穿行。', hint: '忽略移动的字母，从左到右填 4 个固定字母。可重播原题。', icon: 'M3 5h18v14H3zM10 9l5 3-5 3z' },
 ]
 const selected = ref<ChallengeType>('rotate')
 const rotationSource = ref<'preset' | 'procedural'>('preset')

@@ -2,7 +2,7 @@
 
 ## 核查基线
 
-2026-11-28：GitHub Issue #3 的 `gif_letters` 已在本地实现。4 个固定位置、4 帧每帧显示 3 个字母；动画可重播，真实接入按站点启用，复用服务端校验。浏览器组件、官网、本地静态试玩和 Python/Go SDK 已接入；70 项后端、56 项前端及全构建通过，未推送或发布 Pages。依据 `server/verification/generators.py`、`packages/browser/src/Widget.vue` 与 `docs/verification.md`。[2026-11-28 | Codex / OpenBot | 未标注]
+GitHub Issue #3 的 `gif_letters` 维持四位固定答案与原题重播，加入两个反向移动的干扰字母。四个固定位置轮流隐藏一个，不把干扰字母计入答案。服务端测试和动图验证见 `docs/verification.md`。 [2026-12-31 | Codex | GPT-6]
 
 2026-11-21：两把 Key 托管接入、提交时触发与规则式免弹题已在本地实现。用真实网页和 Python 业务后端分别复核托管验证，以及绑定模式下首次交互、近期免题、随后再次弹题。仍未推送或部署公网；客户自助发钥、行为评分与生产防护测量未实现。测试见 `docs/verification.md`。
 

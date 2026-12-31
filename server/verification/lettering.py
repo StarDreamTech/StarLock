@@ -171,11 +171,15 @@ class Lettering:
             pos = (x * SCALE - tile.width // 2, y * SCALE - tile.height // 2)
             self.layers.append((tile, pos))
 
-    def render(self, hidden=None):
+    def render(self, hidden=None, *, back=None, front=None):
         result = self.paper.copy()
+        if back:
+            result.paste(back[0], back[1], back[0])
         for i, (tile, pos) in enumerate(self.layers):
             if hidden != i:
                 result.paste(tile, pos, tile)
+        if front:
+            result.paste(front[0], front[1], front[0])
         result.paste(self.overlay, (0, 0), self.overlay)
         return result.resize(self.size, Image.Resampling.LANCZOS)
 
@@ -192,3 +196,45 @@ def typeset(label, rng, *, animated=False):
         x = start + i * step + (0 if animated else rng.randint(-2, 2))
         letters.append((char, x, 44 + offset))
     return Lettering(rng, (280, 88), letters, animated=animated)
+
+
+BLINK_STEPS = 10
+FRAME_MS = 60
+
+
+def _orbit(step, direction, rise):
+    # Diametrically opposed points on an ellipse. At each crossing the
+    # upper letter passes behind the answers, the lower one in front.
+    angle = math.tau * step / (4 * BLINK_STEPS)
+    x = 118 * direction * math.sin(angle)
+    depth = math.cos(angle)
+    return [(140 + sign * x, 44 + sign * rise * depth, sign * depth)
+            for sign in (1, -1)]
+
+
+def orbit_frames(answer, extras, rng):
+    """Four 600 ms blinks while the two decoys complete one orbit."""
+    scene = typeset(answer, rng, animated=True)
+    order = rng.sample(range(4), 4)
+    direction = rng.choice((-1, 1))
+    rise = rng.randint(19, 21)
+    tiles = [_relief(char, rng, ink, direction, False, "solid")
+             for char, ink in zip(extras, rng.sample(INKS, 2))]
+
+    def passing(step):
+        layers = []
+        for tile, (x, y, depth) in zip(tiles, _orbit(step, direction, rise)):
+            scale = .67 + .09 * depth
+            size = tuple(round(length * scale) for length in tile.size)
+            glyph = tile.resize(size, Image.Resampling.LANCZOS)
+            pos = (round(x * SCALE - glyph.width / 2), round(y * SCALE - glyph.height / 2))
+            layers.append((glyph, pos))
+        if BLINK_STEPS <= step < 3 * BLINK_STEPS:
+            layers.reverse()
+        return dict(front=layers[0], back=layers[1])
+
+    # Quantize against all six colours, even when an answer letter is hidden.
+    palette = scene.render(**passing(0)).quantize(colors=80)
+    for step in range(4 * BLINK_STEPS):
+        frame = scene.render(order[step // BLINK_STEPS], **passing(step))
+        yield frame.quantize(palette=palette, dither=Image.Dither.NONE)

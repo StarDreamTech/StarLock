@@ -8,9 +8,7 @@ from dataclasses import dataclass
 from io import BytesIO
 from random import SystemRandom
 
-from PIL import Image
-
-from .lettering import typeset
+from .lettering import FRAME_MS, orbit_frames, typeset
 from .sliders import SLIDER_TYPES, generate_slider
 from .rotations import generate_rotation
 from .selections import generate_text_click, generate_semantic_grid
@@ -27,20 +25,24 @@ class GeneratedChallenge:
     solution: dict | None = None
 
 
+def _encode_gif(frames):
+    buffer = BytesIO()
+    # Two cycles finish in under five seconds; users can explicitly replay.
+    first = next(frames)
+    # Share one colour table and write frame deltas without clearing the canvas.
+    first.save(buffer, format="GIF", save_all=True, append_images=frames, duration=FRAME_MS,
+               loop=1, disposal=1, palette=first.getpalette(), optimize=True)
+    return buffer.getvalue()
+
+
 def generate_gif_letters():
     rng = SystemRandom()
     answer = "".join(secrets.choice(GIF_ALPHABET) for _ in range(4))
-    scene = typeset(answer, rng, animated=True)
-    # Use a shared palette so that hiding one letter never recolours another.
-    palette = scene.render().quantize(colors=192)
-    frames = [scene.render(hidden).quantize(palette=palette, dither=Image.Dither.NONE)
-              for hidden in rng.sample(range(4), 4)]
-    buffer = BytesIO()
-    # Two cycles finish in under five seconds; users can explicitly replay.
-    frames[0].save(buffer, format="GIF", save_all=True, append_images=frames[1:], duration=600, loop=1, disposal=2)
+    extras = rng.sample([letter for letter in GIF_ALPHABET if letter not in answer], 2)
+    frames = orbit_frames(answer, extras, rng)
     return GeneratedChallenge(answer, {
-        "instruction": "观察动画，按从左到右的顺序输入 4 个字母",
-        "image": "data:image/gif;base64," + base64.b64encode(buffer.getvalue()).decode(),
+        "instruction": "忽略移动的字母，从左到右填 4 个固定字母",
+        "image": "data:image/gif;base64," + base64.b64encode(_encode_gif(frames)).decode(),
         "image_width": 280,
         "image_height": 88,
         "input_mode": "text",
