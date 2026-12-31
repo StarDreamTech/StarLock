@@ -274,3 +274,15 @@
 @keyframes sl-pass-draw{to{stroke-dashoffset:0}}
 @keyframes sl-pass-star{0%{opacity:0;transform:rotate(var(--sl-a,0deg)) translateY(0) scale(.4)}35%{opacity:1}100%{opacity:0;transform:rotate(var(--sl-a,0deg)) translateY(-38px) scale(1)}}
 @media (prefers-reduced-motion:reduce){.sl-success,.sl-pass-shield,.sl-pass-brand{animation:none;opacity:1}.sl-pass-tick{animation:none;stroke-dashoffset:0}.sl-pass-orbit{display:none}}
+
+.sl-brand-icon{display:block;position:relative;flex:none}
+.sl-mark{display:none;position:absolute;inset:-24%;pointer-events:none}
+.sl-mark>svg{display:block;width:100%;height:100%}
+@media(prefers-reduced-motion:no-preference){
+  .sl-brand-icon .sl-mark{display:block}
+  .sl-brand-icon.sl-intro .sl-mark{animation:sl-mark-out 1.5s both}
+  .sl-brand-icon.sl-intro .sl-still{animation:sl-mark-in 1.5s both}
+  .sl-brand-icon.sl-wait .sl-still{visibility:hidden}
+  @keyframes sl-mark-out{0%,86%{opacity:1;visibility:visible}100%{opacity:0;visibility:hidden}}
+  @keyframes sl-mark-in{0%,86%{opacity:0}100%{opacity:1}}
+}

@@ -20,6 +20,32 @@ beforeEach(() => {
 afterEach(() => { handles.forEach(h => h.destroy()); handles.length = 0; document.body.innerHTML = ''; document.body.removeAttribute('style'); vi.unstubAllGlobals() })
 
 describe('popup verification', () => {
+  it('loops the SVG while pending, shows one cycle on arrival and restarts on refresh', async () => {
+    let finish!: (result: Response) => void
+    const fetcher = vi.fn(() => new Promise<Response>(resolve => { finish = resolve }))
+    const handle = createRuntime('https://verify.example/sdk/v1/api.js', '', fetcher).render('#captcha', {
+      siteKey: 'site_test', sessionTicket: 'ticket.test',
+    })
+    handles.push(handle)
+    const panel = roots()[0]
+    const track = () => panel.querySelector('.sl-mark animate[attributeName="d"]')
+    handle.execute()
+    await settle()
+    expect(track()?.getAttribute('repeatCount')).toBe('indefinite')
+    finish(response(challenge))
+    await settle()
+    expect(track()?.getAttribute('repeatCount')).toBe('1')
+    expect(panel.querySelector('input')?.disabled).toBe(false)
+    const reload = handle.refresh()
+    await settle()
+    expect(track()?.getAttribute('repeatCount')).toBe('indefinite')
+    finish(response({ ...challenge, challenge_id: 'ch_other' }))
+    await reload
+    await nextTick()
+    expect(track()?.getAttribute('repeatCount')).toBe('1')
+    expect(fetcher).toHaveBeenCalledTimes(2)
+  })
+
   it('executes invisible mode without showing any control or popup on an adaptive pass', async () => {
     const fetcher = vi.fn().mockImplementation(() => Promise.resolve(response({ decision: 'pass',
       verification_token: 'token.adaptive', expires_in: 120 })))

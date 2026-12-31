@@ -6,6 +6,9 @@ import PuzzleSlider from './PuzzleSlider.vue'
 import TextClick from './TextClick.vue'
 import SemanticGrid from './SemanticGrid.vue'
 import logoSvg from '../../../assets/brand/starlock.svg?raw'
+import mark from '../../../assets/brand/starlock-loader.svg?raw'
+// Only the local, bundled artwork is inserted into the shadow root.
+const introMark = mark.replaceAll('repeatCount="indefinite"', 'repeatCount="1"')
 const logo = `data:image/svg+xml,${encodeURIComponent(logoSvg)}`
 
 const props = defineProps<{ siteKey: string; sessionTicket?: string; apiBase?: string; transport?: typeof fetch; deferStart?: boolean }>()
@@ -20,6 +23,10 @@ const statusId = useId()
 let client: StarLockClient | undefined
 let unsubscribe: (() => void) | undefined
 const busy = computed(() => ['loading', 'verifying'].includes(state.value.status))
+const markMode = computed(() => {
+  if (state.value.status === 'loading') return 'sl-wait'
+  return state.value.challenge && ['ready', 'verifying'].includes(state.value.status) ? 'sl-intro' : ''
+})
 const slider = computed(() => state.value.challenge && isSlider(state.value.challenge) ? state.value.challenge : undefined)
 const clickChallenge = computed(() => state.value.challenge && isTextClick(state.value.challenge) ? state.value.challenge : undefined)
 const gridChallenge = computed(() => state.value.challenge && isGrid(state.value.challenge) ? state.value.challenge : undefined)
@@ -78,7 +85,10 @@ defineExpose({ start, refresh, reset })
 <template>
   <section class="sl-widget" :class="{ 'sl-rotation-widget': state.challenge?.challenge_type === 'rotate' }" aria-label="星锁人机验证" :aria-busy="busy">
     <div class="sl-heading">
-      <img class="sl-logo" :src="logo" width="24" height="24" alt="星锁 Logo" />
+      <span :key="markMode === 'sl-wait' ? 'loading' : state.challenge?.challenge_id" class="sl-brand-icon" :class="markMode">
+        <img class="sl-logo sl-still" :src="logo" width="24" height="24" alt="星锁 Logo" />
+        <span v-if="markMode" class="sl-mark" aria-hidden="true" v-html="markMode === 'sl-wait' ? mark : introMark"></span>
+      </span>
       <strong>星锁验证</strong>
     </div>
     <div v-if="state.status === 'success'" class="sl-success" role="status">
