@@ -41,6 +41,8 @@ Redis 保存会话及短期挑战状态，`service.py` 使用 WATCH/MULTI/EXEC �
 
 ## 题型与运动
 
+`server/verification/lettering.py` 使用随仓库提供的字体，逐字处理透视、挤出侧面、倒角与曲线干扰，缩小后仅下发合成图。字符、数字和算术使用实色、切面或镶边。运算符限制旋转和透视，中文点选随机排布并保持点击区互不相交。GIF 字母复用字形与共享调色板。图像及原协议回归见 `tests/test_lettering.py` 和 `tests/test_verification.py`。已在 375 像素宽的 Chromium 模拟视口检查五种题型，未测真人通过率或抗识别率。 [2026-12-31 | Codex | GPT-6]
+
 `gif_letters` 在 `generators.py` 生成四帧，`service.py` 复用字符 HMAC（带密钥的校验值）；普通站点需显式允许该题型，默认策略不变。`Widget.vue` 在原题重播时不重复请求；静态试玩的公开答案只随试玩构建。详见 `docs/integration.md`。[2026-11-28 | Codex / OpenBot | 未标注]
 
 源码已有 `text`、`digits`、`arithmetic`、`slider`、`bezier_slider`、`rotate`、`text_click`、`semantic_grid`、`gif_letters`。滑块的空间路径与 CSS 语义的三次贝塞尔速度缓动分别计算，并同步旋转；校验位置和角度，不能仅验证客户端声明“已贴合”。旋转题支持预设素材与程序生成，来源由后端会话约束。系统图库为 23 张、5 套，原有素材在 `assets/rotation/`、新增 20 张在 `server/assets/image-sets/`。图集配置与规范化自定义图片保存在 SQLite；部署须同时保留两处系统素材和数据库。详见 `docs/image-sets.md`。

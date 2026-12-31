@@ -8,8 +8,9 @@ from io import BytesIO
 from pathlib import Path
 from random import SystemRandom
 
-from PIL import Image, ImageDraw, ImageFont, ImageOps
+from PIL import Image, ImageOps
 
+from .lettering import Lettering
 from .sliders import png
 
 ASSETS = Path(__file__).resolve().parents[1] / 'assets'
@@ -22,36 +23,23 @@ SEMANTIC_QUESTIONS = {
 }
 
 
-def click_font():
-    font = ImageFont.truetype(str(ASSETS / 'fonts' / 'NotoSansSC.ttf'), 34)
-    font.set_variation_by_axes([600])
-    return font
-
-
 def generate_text_click():
     rng = SystemRandom()
-    font = click_font()
     characters = rng.sample(CLICK_CHARACTERS, 6)
     targets = rng.sample(range(6), CLICK_COUNT)
-    image = Image.new('RGB', (CLICK_WIDTH, CLICK_HEIGHT), '#f5f1fa')
-    pen = ImageDraw.Draw(image)
-    for _ in range(7):
-        pen.line([(rng.randrange(CLICK_WIDTH), rng.randrange(CLICK_HEIGHT)) for _ in range(2)],
-                 fill=rng.choice(('#cbb9de', '#b7c8dc', '#d7c2cf', '#c3b6d8')), width=rng.choice((1, 2)))
-    for _ in range(4):
-        x, y = rng.randrange(CLICK_WIDTH - 40), rng.randrange(CLICK_HEIGHT - 24)
-        pen.arc((x, y, x + rng.randint(50, 120), y + rng.randint(24, 50)),
-                rng.randrange(280), rng.randrange(280), fill=rng.choice(('#c3b4dc', '#b9cbe0')), width=1)
-    centers = [(x + rng.randint(-9, 9), y + rng.randint(-6, 6)) for y in (44, 132) for x in (50, 150, 250)]
+    # Keep hit areas disjoint while avoiding a predictable two-row grid.
+    centers = []
+    for _ in range(120):
+        candidate = (rng.randint(35, CLICK_WIDTH - 35), rng.randint(35, CLICK_HEIGHT - 35))
+        if all(math.dist(candidate, other) >= 65 for other in centers):
+            centers.append(candidate)
+            if len(centers) == len(characters):
+                break
+    else:
+        centers = [(x + rng.randint(-9, 9), y + rng.randint(-6, 6)) for y in (44, 132) for x in (50, 150, 250)]
     rng.shuffle(centers)
-    for character, (x, y) in zip(characters, centers):
-        letter = Image.new('RGBA', (80, 80))
-        drawing = ImageDraw.Draw(letter)
-        bounds = drawing.textbbox((0, 0), character, font=font)
-        drawing.text((40 - (bounds[0] + bounds[2]) / 2, 40 - (bounds[1] + bounds[3]) / 2), character,
-                     font=font, fill=rng.choice(('#604789', '#315d83', '#3e796a', '#88566e')))
-        letter = letter.rotate(rng.randint(-18, 18), resample=Image.Resampling.BICUBIC)
-        image.paste(letter, (x - 40, y - 40), letter)
+    letters = [(char, x, y) for char, (x, y) in zip(characters, centers)]
+    image = Lettering(rng, (CLICK_WIDTH, CLICK_HEIGHT), letters, chinese=True).render()
     payload = {'instruction': '请依次点击 ' + ' → '.join('「' + characters[index] + '」' for index in targets),
                'image': png(image), 'image_width': CLICK_WIDTH, 'image_height': CLICK_HEIGHT,
                'required_clicks': CLICK_COUNT}
